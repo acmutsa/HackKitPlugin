@@ -27,6 +27,8 @@ Server pages keep calling Core through `getRuntime()`. Jobs use `core.run(callba
 
 The app imports `createHackkitClient` from `@hackkit/core/http/client`, creates its client at module scope in `app/providers.tsx`, and passes it to `HackKitUIProvider`. A call uses a typed path and options, for example `client("@post/users/claim-hack-tag", { body: values })`. Schemas and domain constants remain available from `@hackkit/core/client`.
 
+For a browser UI on a different origin within the same site, add the UI origin to `auth.trustedOrigins` and set the client's `baseURL` to the API URL with `credentials: "include"`. The CORS preflight permits only `Content-Type` beyond the browser's safelisted headers. The default client sends `Content-Type: application/json` for JSON bodies. Adding a custom header such as `X-Request-ID` to the client will cause the browser to block the cross-origin POST. Use a same-origin endpoint if you need custom headers.
+
 Each endpoint plugin defines a server endpoint factory and exposes it as `endpoints`. Its `/client` entry exports only the inferred endpoint type, such as `TeamsEndpoints`. Plugin components call `useHackkitClient<TeamsEndpoints>()` to bind a native better-call client using the provider's HTTP settings. These are small memoized call functions. They make no discovery requests and import no endpoint implementations into the browser. An application that calls plugin paths directly can use `createHackkitClient<TeamsEndpoints>()`, or intersect multiple plugin endpoint types.
 
 `hackkit plugin sync` installs page reexports and updates the lockfile. It generates no browser client, route metadata, or action wrappers. Package builds and watch mode use ordinary `tsup` without a metadata-generation step.
