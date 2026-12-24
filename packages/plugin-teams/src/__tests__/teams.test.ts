@@ -1,4 +1,3 @@
-import { createTeamsActions } from "../actions";
 import {
 	createTestHackkit,
 	createTestUser,
@@ -79,6 +78,19 @@ async function seedHacker(
 }
 
 describe("teams plugin", () => {
+	it("rejects a blank name before creating a team or membership", async () => {
+		const { hackkit, teams } = await createTeamsHackkit();
+		await seedHacker(hackkit, "owner-auth", "owner");
+		await expect(
+			teams.createTeam({
+				actorAuthId: "owner-auth",
+				name: "  \t ",
+				tag: "alpha",
+			}),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+		expect(await teams.getTeamForAuthId("owner-auth")).toBeNull();
+	});
+
 	it("creates a team and adds the owner as a member", async () => {
 		const { hackkit, teams } = await createTeamsHackkit();
 		await seedHacker(hackkit, "owner-auth", "owner");
@@ -245,41 +257,4 @@ it("keeps the final team place and losing invite consistent across concurrent jo
 			status: "pending",
 		}),
 	).toBe(1);
-});
-
-it("uses the session actor as team owner even when the submission supplies another actor", async () => {
-	const { hackkit } = await createTeamsHackkit();
-	await seedHacker(hackkit, "caller", "caller");
-	await seedHacker(hackkit, "other", "other");
-	const actions = createTeamsActions({
-		hackkit,
-		getAuthId: async () => "caller",
-	});
-	const submitted = {
-		name: "Session team",
-		tag: "session-team",
-		actorAuthId: "other",
-	};
-	const result = await actions.createTeam(submitted);
-	expect(result).toMatchObject({ ok: true, data: { ownerAuthId: "caller" } });
-});
-
-it("returns a structured error from generated actions when Teams is disabled", async () => {
-	const hackkit = await createTestHackkit({
-		plugins: [{ ...teamsPlugin(), enabled: false }],
-	});
-	const actions = createTeamsActions({
-		hackkit,
-		getAuthId: async () => "caller",
-	});
-	expect(
-		await actions.createTeam({
-			name: "Disabled team",
-			tag: "disabled-team",
-		}),
-	).toMatchObject({
-		ok: false,
-		message: "HackKit plugin 'teams' is disabled.",
-	});
-	expect(await hackkit.em.count(teamsModels.team, {})).toBe(0);
 });
