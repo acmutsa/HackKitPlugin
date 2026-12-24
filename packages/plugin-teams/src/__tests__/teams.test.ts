@@ -78,6 +78,19 @@ async function seedHacker(
 }
 
 describe("teams plugin", () => {
+	it("rejects a blank name before creating a team or membership", async () => {
+		const { hackkit, teams } = await createTeamsHackkit();
+		await seedHacker(hackkit, "owner-auth", "owner");
+		await expect(
+			teams.createTeam({
+				actorAuthId: "owner-auth",
+				name: "  \t ",
+				tag: "alpha",
+			}),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+		expect(await teams.getTeamForAuthId("owner-auth")).toBeNull();
+	});
+
 	it("creates a team and adds the owner as a member", async () => {
 		const { hackkit, teams } = await createTeamsHackkit();
 		await seedHacker(hackkit, "owner-auth", "owner");

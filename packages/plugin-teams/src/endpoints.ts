@@ -14,7 +14,10 @@ export function createTeamsEndpoints(run: RequestRunner) {
 		create: post(
 			"/teams/create",
 			z
-				.object({ name: z.string().min(1), tag: z.string().min(1) })
+				.object({
+					name: z.string().trim().min(1),
+					tag: z.string().min(1),
+				})
 				.strict(),
 			async ({ api, actorAuthId }, input) =>
 				api.createTeam({ ...input, actorAuthId }),

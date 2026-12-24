@@ -132,6 +132,13 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				await requireHacker(context, input.actorAuthId);
 				await assertNotOnTeam(context, input.actorAuthId);
 
+				const name = input.name.trim();
+				if (!name) {
+					throw new HackKitError(
+						"VALIDATION_ERROR",
+						"Team name is required.",
+					);
+				}
 				const normalizedTag = input.tag.trim().toLowerCase();
 				if (!normalizedTag) {
 					throw new HackKitError(
@@ -151,7 +158,7 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				}
 
 				const team = em.create(teamsModels.team, {
-					name: input.name.trim(),
+					name,
 					tag: normalizedTag,
 					ownerAuthId: input.actorAuthId,
 				});

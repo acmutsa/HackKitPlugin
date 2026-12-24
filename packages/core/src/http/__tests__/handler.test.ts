@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createTestHackkit } from "../../testing";
 import { AuthSession } from "../../mikro/auth-entities";
 import { createHackkitClient } from "../client";
+import { protectHttpHandler } from "../http-server";
 import { createHackkitHandler } from "../handler";
 import { type HackKitPlugin } from "../../plugins";
 import { type RequestRunner } from "../mutation";
@@ -35,6 +36,63 @@ async function signup(
 	expect(session).not.toBeNull();
 	return { cookie, id: session!.user.id };
 }
+
+it("allows credentialed preflights and POST responses only for trusted same-site origins", async () => {
+	const ui = "http://localhost:3001";
+	const route = vi.fn(async () => Response.json({ ok: true }));
+	const handler = protectHttpHandler(route, { trustedOrigins: [ui] });
+	const request = (method: string, originHeader = ui, site = "same-site") =>
+		handler(
+			new Request(origin + "/api/hackkit/teams/create", {
+				method,
+				headers: {
+					origin: originHeader,
+					"sec-fetch-site": site,
+					...(method === "OPTIONS"
+						? {
+								"access-control-request-method": "POST",
+								"access-control-request-headers":
+									"content-type",
+							}
+						: { "content-type": "application/json" }),
+				},
+			}),
+		);
+
+	const preflight = await request("OPTIONS");
+	expect(preflight.status).toBe(204);
+	expect(preflight.headers.get("access-control-allow-methods")).toBe("POST");
+	expect(preflight.headers.get("access-control-allow-headers")).toBe(
+		"Content-Type",
+	);
+	expect(route).not.toHaveBeenCalled();
+
+	const success = await request("POST");
+	expect(success.status).toBe(200);
+	route.mockResolvedValueOnce(Response.json({}, { status: 401 }));
+	const failure = await request("POST");
+	expect(failure.status).toBe(401);
+	for (const response of [preflight, success, failure]) {
+		expect(response.headers.get("access-control-allow-origin")).toBe(ui);
+		expect(response.headers.get("access-control-allow-credentials")).toBe(
+			"true",
+		);
+		expect(response.headers.get("vary")).toContain("Origin");
+	}
+
+	for (const method of ["OPTIONS", "POST"]) {
+		for (const rejected of [
+			await request(method, "http://localhost:3002"),
+			await request(method, ui, "cross-site"),
+		]) {
+			expect(rejected.status).toBe(403);
+			expect(rejected.headers.has("access-control-allow-origin")).toBe(
+				false,
+			);
+		}
+	}
+	expect(route).toHaveBeenCalledTimes(2);
+});
 
 it("publishes the UI operations with authenticated actors, isolated scopes, and the JSON contract", async () => {
 	const managers = new Set();

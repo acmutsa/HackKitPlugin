@@ -7,7 +7,7 @@ HackKit uses package-owned better-call endpoints and its typed path client. `@ha
 | Connections, entities, Better Auth      | Core                | Supply database, auth, plugins, and app entities in config |
 | Server render session and scope         | Next runtime        | Register `host.getRuntime` as a factory                    |
 | Auth HTTP and cookies                   | Better Auth / Next  | Forward GET/POST to the Core auth handler                  |
-| Browser endpoints and request isolation | Core and plugins    | Forward POST from one catch-all route to `host.handler`    |
+| Browser endpoints and request isolation | Core and plugins    | Forward POST and OPTIONS to `host.handler`                 |
 | Typed browser calls                     | better-call client  | Pass a client to the UI provider                           |
 | Plugin page routes                      | CLI sync            | Install package-owned page reexports                       |
 | Page access rules                       | Next guards         | Resolve guards inside server layouts                       |

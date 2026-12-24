@@ -10,7 +10,9 @@ The host initializes one Core ORM and Better Auth instance. Each server render r
 
 `config.database` supplies native MikroORM driver options. `config.auth` supplies Better Auth options except its database adapter, which Core owns. The host adds Better Auth's Next cookie integration. `auth.baseURL` must be an explicit URL; HTTP mutation origins use its origin plus the static `auth.trustedOrigins` list. Wildcard and dynamic origin rules are outside this browser contract.
 
-Mount `host.handler` as POST at `/api/hackkit/[...path]`. Keep the Better Auth GET/POST route at `/api/auth/[...all]`. The two routes share authentication and connections.
+Mount `host.handler` as POST and OPTIONS at `/api/hackkit/[...path]`. Keep the Better Auth GET/POST route at `/api/auth/[...all]`. The two routes share authentication and connections.
+
+For a UI on another origin within the same site, add its exact origin to `auth.trustedOrigins` and set `credentials: "include"` on the client. The default is `"same-origin"`. Preflight allows JSON POST requests. Requests marked `Sec-Fetch-Site: cross-site` remain blocked.
 
 ## UI and plugin setup
 

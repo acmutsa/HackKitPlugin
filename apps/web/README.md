@@ -83,4 +83,4 @@ The matrix writes test accounts and domain records; it never drops the target da
 -   [hackkit.config.ts](hackkit.config.ts): plugins, database, auth, settings, and seed roles.
 -   [db/migrations](db/migrations): reviewed app-owned migrations.
 
-The UI provider receives a typed better-call path client created at module scope in `app/providers.tsx`. Plugin components bind their endpoint types using the provider's HTTP settings. `hackkit plugin sync` installs page reexports and updates `hackkit.lock`; it generates no client metadata. The single `/api/hackkit/[...path]` route forwards POST to the host handler. No app-level action wrappers or action maps are needed.
+The UI provider receives a typed better-call path client created at module scope in `app/providers.tsx`. Plugin components bind their endpoint types using the provider's HTTP settings. `hackkit plugin sync` installs page reexports and updates `hackkit.lock`; it generates no client metadata. The single `/api/hackkit/[...path]` route forwards POST and OPTIONS to the host handler. No app-level action wrappers or action maps are needed.

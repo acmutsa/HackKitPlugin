@@ -121,21 +121,9 @@ export function protectHttpHandler(
 		onUnexpectedError?: (error: unknown) => void;
 	},
 ) {
-	return async (request: Request): Promise<Response> => {
+	async function dispatch(request: Request): Promise<Response> {
 		try {
 			if (request.method !== "GET" && request.method !== "HEAD") {
-				const origin = request.headers.get("origin");
-				if (
-					!origin ||
-					!options.trustedOrigins.includes(origin) ||
-					request.headers.get("sec-fetch-site") === "cross-site"
-				) {
-					return errorResponse(
-						403,
-						"FORBIDDEN",
-						"Request origin is not allowed.",
-					);
-				}
 				const mediaType = request.headers
 					.get("content-type")
 					?.split(";")[0]
@@ -171,5 +159,49 @@ export function protectHttpHandler(
 				options.onUnexpectedError?.(error);
 			return httpError(error);
 		}
+	}
+
+	return async (request: Request): Promise<Response> => {
+		if (request.method === "GET" || request.method === "HEAD")
+			return dispatch(request);
+
+		const origin = request.headers.get("origin");
+		if (
+			!origin ||
+			!options.trustedOrigins.includes(origin) ||
+			request.headers.get("sec-fetch-site") === "cross-site"
+		) {
+			return errorResponse(
+				403,
+				"FORBIDDEN",
+				"Request origin is not allowed.",
+			);
+		}
+
+		const preflight = request.method === "OPTIONS";
+		if (
+			preflight &&
+			request.headers.get("access-control-request-method") !== "POST"
+		)
+			return errorResponse(
+				403,
+				"FORBIDDEN",
+				"Only POST mutations are allowed.",
+			);
+
+		const response = preflight
+			? new Response(null, {
+					status: 204,
+					headers: {
+						"Access-Control-Allow-Methods": "POST",
+						"Access-Control-Allow-Headers": "Content-Type",
+						"Cache-Control": "no-store",
+					},
+				})
+			: await dispatch(request);
+		response.headers.set("Access-Control-Allow-Origin", origin);
+		response.headers.set("Access-Control-Allow-Credentials", "true");
+		response.headers.append("Vary", "Origin");
+		return response;
 	};
 }

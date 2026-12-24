@@ -6,7 +6,7 @@ export type CoreEndpoints = ReturnType<typeof createCoreEndpoints>;
 export type HttpEndpoints = Record<string, Endpoint>;
 export type HackkitClientOptions = Pick<
 	ClientOptions,
-	"baseURL" | "headers" | "customFetchImpl"
+	"baseURL" | "credentials" | "headers" | "customFetchImpl"
 >;
 
 /** Native better-call path inference. Endpoint imports are erased from the browser bundle. */
