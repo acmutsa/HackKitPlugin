@@ -1,5 +1,35 @@
 import { test, expect } from "../support/fixtures";
 import { signup, clientFor, completeRegistration } from "../support/accounts";
+import { trustedUIOrigin } from "../support/templates.mjs";
+
+test("the Next.js route handles a trusted UI preflight before authentication", async ({
+	request,
+}) => {
+	const path = "/api/hackkit/users/claim-hack-tag";
+	const headers = { origin: trustedUIOrigin, "sec-fetch-site": "same-site" };
+	const preflight = await request.fetch(path, {
+		method: "OPTIONS",
+		headers: {
+			...headers,
+			"access-control-request-method": "POST",
+			"access-control-request-headers": "content-type",
+		},
+	});
+	expect(preflight.status()).toBe(204);
+	const response = await request.post(path, {
+		headers,
+		data: { hackTag: "anonymous" },
+	});
+	expect(response.status()).toBe(401);
+	for (const result of [preflight, response]) {
+		expect(result.headers()["access-control-allow-origin"]).toBe(
+			trustedUIOrigin,
+		);
+		expect(result.headers()["access-control-allow-credentials"]).toBe(
+			"true",
+		);
+	}
+});
 
 test("production HTTP auth, request isolation, permissions, Core and plugin transport", async ({
 	app,

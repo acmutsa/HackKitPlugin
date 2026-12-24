@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 
 export const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 export const e2eDirectory = join(repositoryRoot, "e2e");
+export const trustedUIOrigin = "http://127.0.0.1:33019";
 export const templates = {
 	full: {
 		id: "full",
@@ -41,7 +42,9 @@ export function testEnvironment(template, directory) {
 		NEXT_PUBLIC_APP_URL: template.origin,
 		BETTER_AUTH_URL: template.origin,
 		BETTER_AUTH_SECRET: "isolated-e2e-secret-with-at-least-32-characters",
-		BETTER_AUTH_TRUSTED_ORIGINS: template.origin,
+		BETTER_AUTH_TRUSTED_ORIGINS: [template.origin, trustedUIOrigin].join(
+			",",
+		),
 	};
 	if (template.id === "minimal") return common;
 	return {
