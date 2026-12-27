@@ -22,4 +22,8 @@ The minimal template includes HackKit Weekend, a fictional event site with a two
 
 Reuse `@hackkit/ui` components when adapting a template. Keep event-specific copy and navigation in the application. Plugins contribute their declared schemas and HTTP contracts through the registry.
 
-For standalone projects, `hackkit init` uses the same templates and pins each HackKit dependency to the CLI version. Choose `--template full` to include the extra integrations. The default is minimal. Until the first npm release, run `pnpm test:distribution` from the repository to test both projects with locally packed packages.
+## Standalone projects
+
+Before the first npm release, run `pnpm test:distribution --archive` from the repository root. Extract `dist/hackkit-minimal.tar.gz` or `dist/hackkit-full.tar.gz` outside the workspace. Keep the `vendor/` directory and pnpm overrides together. From the extracted directory, run `pnpm install`, `pnpm setup:local`, then `pnpm dev`.
+
+After publication, `hackkit init` uses the same templates and pins each HackKit dependency to the CLI version. Choose `--template full` to include the extra integrations. The default is minimal.

@@ -1,48 +1,62 @@
-<p align="center" style="margin-bottom: 0px !important;">
-  <img width="200" src="./apps/docs/app/icon.svg" alt="HackKit logo" align="center">
+<p align="center">
+  <img width="160" src="./apps/docs/app/icon.svg" alt="HackKit logo">
 </p>
-<h1 align="center" style="margin-top: 0px;font-weight:800">HackKit</h1>
-<h3 align="center"><b>Feature-packed Hackathon Managment Software That Just Works.</b><br></h3><br/>
-<p>Putting together a hackathon is not an easy feat, like really not easy. While we can't help you with delayed packages, food orders being botched, or any of the other issues that can arise at the worst times, we can help you with the tech to make your hackathon go smoothly. <i>HackKit</i> is battle-tested and feature-packed to help your hackathon be the best it can be. From a seamless registration, to an easy-to-use admin panel, to event passes and more, <i>HackKit</i> has you covered. </p>
-<p>Want to get started with using <i>HackKit</i>? Check out our <a href="https://hackkit-docs.acm-utsa.workers.dev">documentation</a> that will be updated as we add new features and fix bugs! </p>
-<p>
- Have any questions, feedback, or need help hosting? Join our <a href="https://discord.acmutsa.org">Discord</a> or <a href="mailto:projectsofficer@acmutsa.org"> Contact our projects officer.</a></p></p>
 
-## Technologies Used
+# HackKit
 
-- TypeScript
-- Next.js
-- MikroORM
-- Better Auth
-- Tailwind CSS
+HackKit helps hackathon organizers manage registration, participant profiles, approvals, and event operations. It uses TypeScript, Next.js, MikroORM, Better Auth, and Tailwind CSS.
 
-## Demo and documentation
+[Documentation](https://hackkit-docs.acm-utsa.workers.dev) · [Interactive demo](https://hackkit-demo.acm-utsa.workers.dev) · [Discord](https://discord.acmutsa.org)
 
-- [Interactive demo](https://hackkit-demo.acm-utsa.workers.dev): explore a shared fictional event as a participant or organizer. [Deployment and local setup](apps/demo/README.md).
-- [Documentation](https://hackkit-docs.acm-utsa.workers.dev): setup, templates, architecture, plugins, operations, and testing. [Contributing to the docs](apps/docs/README.md).
+## Choose a starter
 
-Configure the demo’s Turso credentials in `apps/demo/.dev.vars` and run its explicit database setup first; see [demo setup](apps/demo/README.md). `corepack pnpm dev:demo` then starts the demo on port 3001. `corepack pnpm dev:docs` starts Fumadocs on port 3002. The deployed apps live under `apps`; runnable workspace examples remain under `templates`.
+| Starter                                       | Includes                                                                                                                                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Minimal](templates/nextjs-minimal/README.md) | An editable event site, email sign-in, registration, profiles, admin tools, SQLite, and local uploads                                                                        |
+| [Full](templates/nextjs-full/README.md)       | Registration and administration plus teams, invitations, Discord, email delivery, managed events, RSVPs, event passes, scanners, and additional storage and database options |
 
-## Development
+Both starters use Next.js 16 and React 19. Use Node.js 22.17 or newer and the repository's pnpm 12.15.0. With Corepack installed, run `corepack enable` to make `pnpm` available.
 
-Use Node.js 22.17+ and the repository-pinned pnpm 12.15.0 through Corepack. Run `corepack pnpm install` from this directory.
+## Run a workspace example
 
-- [Full Next.js template](templates/nextjs-full/README.md): the existing app with Teams, Discord, email notifications, and configurable storage.
-- [Minimal Next.js template](templates/nextjs-minimal/README.md): Core registration, participant profiles, and basic administration with local SQLite and uploads.
-- [E2E validation](e2e/README.md): database, production HTTP, and browser integration checks against these templates.
+For a fresh checkout, run these commands from the repository root.
 
-`corepack pnpm dev` and `corepack pnpm dev:full` start the full template. `corepack pnpm dev:minimal` starts the minimal template. For either workspace template, first run `pnpm exec turbo run build --filter='./packages/*'` from the repository root. Then follow the template README from its directory. Root `db:*` commands target the full template. Select the minimal package explicitly for its database commands. For a new project, configure the database and plugins, generate an initial migration with `db:generate --name initial`, review and apply it, then seed roles. Commit the generated migration and snapshot to your application repository. Templates ship without baseline migrations; later clones of an initialized application apply its committed history. Each template's README covers setup, owner bootstrap, and production configuration.
+```sh
+pnpm install --frozen-lockfile
+pnpm build:packages
+pnpm --filter @hackkit/template-nextjs-minimal setup:local
+pnpm dev:minimal
+```
 
-`corepack pnpm build` builds libraries, templates, demo, and docs; configure each template for production first. `corepack pnpm test` runs package tests. `corepack pnpm test:e2e` prepares isolated configurations and runs all integration suites. Run one E2E invocation at a time because tests use fixed ports and each template's production output.
+Open [localhost:3000](http://localhost:3000). Local setup creates a private auth secret, syncs plugins, generates and applies the first SQLite migration, seeds roles, and checks the schema. It refuses to replace an existing database or migration history. For an existing app or another database, follow the starter's manual setup steps.
 
-Build the CLI and its dependencies with `pnpm exec turbo run build --filter=@hackkit/cli...`. Run `node packages/cli/bin/hackkit.mjs init ../my-hackathon --no-install` to inspect a generated project before publication. Run `pnpm test:distribution` to install and build both templates with locally packed packages. See [standalone setup and releases](docs/plans/template-distribution.md). See the [persistence decision](docs/adr/0013-mikroorm-and-core-auth.md) for database ownership.
+Sign up and complete registration. Copy your User ID from [Settings](http://localhost:3000/settings). In a second terminal, run `pnpm --filter @hackkit/template-nextjs-minimal setup:owner <user-id>` with that ID. Open [Admin](http://localhost:3000/admin) to manage access.
 
-## Join The Team
+To use the full starter, substitute `@hackkit/template-nextjs-full` and `pnpm dev:full`. Both starters use port 3000. The root `dev`, `start`, and `db:*` commands target the full starter.
 
-Want to help us build HackKit? Please reach out to us at `tech@acmutsa.org` or join us on [Discord](https://go.acmutsa.org/projectsdiscord)!
+## Create a separate project
 
-## HackKit Contributors
+The initial npm release is pending. Run `pnpm test:distribution --archive` to build and test both starters with local packages. Extract `dist/hackkit-minimal.tar.gz` or `dist/hackkit-full.tar.gz` outside the repository. Keep the included `vendor/` directory and pnpm overrides together.
 
-<a href="https://github.com/acmutsa/HackKit/graphs/contributors">
-<img src="https://contrib.rocks/image?repo=acmutsa/HackKit" />
-</a>
+In the extracted directory, run `pnpm install`, `pnpm setup:local`, and `pnpm dev`. Review and commit your migrations, snapshot, and lockfiles. Keep `.env` and `.data/` private. See [standalone setup and release steps](docs/plans/template-distribution.md) for CLI options and [database migrations](docs/guides/database-migrations.md) for upgrades.
+
+## Verify changes
+
+| Command                             | What it checks                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm check`                        | Formatting, lint, package types, and unit tests                                  |
+| `pnpm typecheck`                    | Types across libraries, templates, demo, docs, and integration tests             |
+| `pnpm peers check` and `pnpm audit` | Peer dependencies and known advisories                                           |
+| `pnpm bench:core`                   | SQL statement counts and local timings for organizer and RSVP operations         |
+| `pnpm test:e2e`                     | Migrations, database behavior, production builds, HTTP routes, and browser flows |
+| `pnpm test:distribution`            | Standalone installs and builds using the packed packages                         |
+
+Install Chromium once with `pnpm --filter @hackkit/e2e exec playwright install chromium`. Run one integration suite at a time. The tests use ports 33017 and 33018 and replace template build output. The [E2E guide](e2e/README.md) explains how to use disposable database servers.
+
+## Demo, documentation, and community
+
+The [demo](apps/demo/README.md) uses a shared fictional event. Use fictional data only. Follow its local database instructions before running `pnpm dev:demo` on port 3001. The [documentation site](apps/docs/README.md) runs on port 3002 with `pnpm dev:docs`.
+
+For hosting help, [contact the projects officer](mailto:projectsofficer@acmutsa.org). To contribute, [join the project Discord](https://go.acmutsa.org/projectsdiscord) or email [the technical team](mailto:tech@acmutsa.org).
+
+[HackKit contributors](https://github.com/acmutsa/HackKitPlugin/graphs/contributors)

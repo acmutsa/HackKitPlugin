@@ -15,8 +15,16 @@ The full example keeps stricter production requirements: an explicit application
 
 Email defaults to no external delivery. Enable Resend or SMTP only when you have configured that provider. OAuth credentials must be provided as matching client ID and secret pairs.
 
+For SMTP, set `SMTP_HOST` and supply both `SMTP_USERNAME` and `SMTP_PASSWORD` if authentication is required. Use `SMTP_SECURE=true` for implicit TLS on port 465. With the default port 587, the client upgrades to TLS using STARTTLS. Only an unauthenticated mail server on the loopback interface can run without TLS.
+
+## Uploads
+
+The built-in forms accept PDF résumés and PNG, JPEG, GIF, or WebP profile photos. Each file must be non-empty and at most 10 MiB. Profile photos are public. Résumé downloads require the owner's session or the `core.hackers.view` permission.
+
+The UI registers a file with `location`, `fileName`, and byte `size`. For S3, configure a private bucket and allow browser PUT requests from your app origin with the file's content type. The signed URL includes its length and type. Send the file directly as the request body. Keep signed URLs private until they expire. Local and demo uploads enforce the limit while reading the request.
+
 ## Secrets
 
-Use each application's `.env.example` as the variable reference. Keep actual credentials in ignored local files or the hosting provider's secret storage. Never put secrets in `NEXT_PUBLIC_*` variables; those values can reach the browser.
+Use each application's `.env.example` as the variable reference. Keep actual credentials in ignored local files or the hosting provider's secret storage. Values in `NEXT_PUBLIC_*` variables can reach the browser. Keep secrets out of these variables.
 
 Restart or redeploy after changing configuration. Do not copy a developer database or uploads into a demo deployment.
