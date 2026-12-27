@@ -123,6 +123,8 @@ export type NotificationChannel = {
 
 export type DeliverPendingNotificationsInput = {
 	channels: readonly NotificationChannel[];
+	/** Restrict the atomic claim to a single pending intent. */
+	intentId?: string;
 	limit?: number;
 };
 
@@ -184,14 +186,12 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 	): Promise<NotificationDeliveryAttempt> {
 		const parsed = parseInput(recordDeliveryAttemptSchema, input);
 		await getIntentOrThrow(parsed.intentId);
-		{
-			const created = em.create(coreModels.notificationDeliveryAttempt, {
-				...parsed,
-				attemptedAt: now(),
-			});
-			await em.flush();
-			return serialize(created);
-		}
+		const created = em.create(coreModels.notificationDeliveryAttempt, {
+			...parsed,
+			attemptedAt: now(),
+		});
+		await em.flush();
+		return serialize(created);
 	}
 
 	return {
@@ -210,19 +210,17 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 				if (existing) return serialize(existing);
 			}
 			const timestamp = now();
-			{
-				const created = em.create(coreModels.notificationIntent, {
-					kind: parsed.kind,
-					recipientAuthId: parsed.recipientAuthId,
-					payload,
-					idempotencyKey: parsed.idempotencyKey,
-					status: "pending",
-					createdAt: timestamp,
-					updatedAt: timestamp,
-				});
-				await em.flush();
-				return serialize(created);
-			}
+			const created = em.create(coreModels.notificationIntent, {
+				kind: parsed.kind,
+				recipientAuthId: parsed.recipientAuthId,
+				payload,
+				idempotencyKey: parsed.idempotencyKey,
+				status: "pending",
+				createdAt: timestamp,
+				updatedAt: timestamp,
+			});
+			await em.flush();
+			return serialize(created);
 		},
 
 		async getIntent(intentId: string): Promise<NotificationIntent | null> {
@@ -269,8 +267,16 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 			}
 			const intents = await em.find(
 				coreModels.notificationIntent,
-				{ status: "pending" },
-				{ orderBy: { createdAt: "asc" }, limit: input.limit ?? 25 },
+				{
+					status: "pending",
+					...(input.intentId === undefined
+						? {}
+						: { id: input.intentId }),
+				},
+				{
+					orderBy: { createdAt: "asc", id: "asc" },
+					limit: input.limit ?? 25,
+				},
 			);
 			const attempts: NotificationDeliveryAttempt[] = [];
 
@@ -295,7 +301,7 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 						result = {
 							status: "failed",
 							error:
-								error instanceof Error
+								error instanceof Error && error.message
 									? error.message
 									: "Notification channel failed.",
 						};

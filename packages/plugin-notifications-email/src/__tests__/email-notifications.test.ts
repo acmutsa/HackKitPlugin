@@ -1,15 +1,7 @@
-import {
-	createTestHackkit,
-	createTestUser,
-	type TestHackkit,
-} from "@hackkit/core/testing";
+import { createTestHackkit, createTestUser } from "@hackkit/core/testing";
 import { describe, expect, it } from "vitest";
 import { CoreNotificationKind } from "@hackkit/core";
-import {
-	emailNotificationsPlugin,
-	type EmailMessage,
-	type EmailNotificationsApi,
-} from "../index";
+import { emailNotificationsPlugin, type EmailMessage } from "../index";
 
 async function createEmailHackkit() {
 	const sent: EmailMessage[] = [];
@@ -89,4 +81,31 @@ it("lazily resolves provider options once and skips them while disabled", async 
 	enabled.runtime.createScope();
 	expect(enabled.isPluginEnabled("notificationsEmail")).toBe(true);
 	expect(resolutions).toBe(1);
+});
+
+it("shares the pending claim between targeted and batch email delivery", async () => {
+	const { hackkit, notificationsEmail, sent } = await createEmailHackkit();
+	await createTestUser(hackkit, {
+		authId: "participant",
+		name: "Participant",
+		email: "participant@example.com",
+	});
+	const queue = () =>
+		hackkit.notifications.queueIntent({
+			kind: CoreNotificationKind.UserApproved,
+			recipientAuthId: "participant",
+			payload: { authId: "participant" },
+		});
+	const first = await queue();
+	const second = await queue();
+	expect(await notificationsEmail.deliverIntent(second.id)).toMatchObject({
+		intentId: second.id,
+		status: "delivered",
+	});
+	expect(await notificationsEmail.deliverIntent(second.id)).toBeNull();
+	expect(await notificationsEmail.deliverPending()).toMatchObject({
+		intentsProcessed: 1,
+		attempts: [{ intentId: first.id }],
+	});
+	expect(sent).toHaveLength(2);
 });

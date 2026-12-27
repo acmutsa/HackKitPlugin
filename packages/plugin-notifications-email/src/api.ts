@@ -139,16 +139,11 @@ export function createEmailNotificationsApi(
 			});
 		},
 		async deliverIntent(intentId: string) {
-			const intent = await context.notifications.getIntent(intentId);
-			if (!intent) {
-				return null;
-			}
-			const result = await channel.deliver(intent);
-			return context.notifications.recordDeliveryAttempt({
+			const { attempts } = await context.notifications.deliverPending({
+				channels: [channel],
 				intentId,
-				channel: channel.id,
-				...result,
 			});
+			return attempts[0] ?? null;
 		},
 	};
 }

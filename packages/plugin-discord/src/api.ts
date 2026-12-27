@@ -160,19 +160,53 @@ export function createDiscordApi(
 		status: DiscordRoleSyncAttempt["status"];
 		error?: string;
 	}): Promise<DiscordRoleSyncAttempt> {
-		{
-			const created = em.create(discordModels.roleSyncAttempt, {
-				authId: input.plan.member.authId,
-				discordUserId: input.plan.member.discordUserId,
-				guildId: input.plan.member.guildId,
-				status: input.status,
-				roleIds: input.plan.roleIds,
-				roleNames: input.plan.roleNames,
-				error: input.error,
-			});
-			await em.flush();
-			return wrap(created).toObject();
+		const created = em.create(discordModels.roleSyncAttempt, {
+			authId: input.plan.member.authId,
+			discordUserId: input.plan.member.discordUserId,
+			guildId: input.plan.member.guildId,
+			status: input.status,
+			roleIds: input.plan.roleIds,
+			roleNames: input.plan.roleNames,
+			error: input.error,
+		});
+		await em.flush();
+		return wrap(created).toObject();
+	}
+
+	async function syncMemberRoles(input: {
+		authId: AuthId;
+	}): Promise<DiscordRoleSyncAttempt> {
+		const plan = await buildRoleSyncPlan(input.authId);
+		if (!options.roleSyncProvider) {
+			return recordRoleSyncAttempt({ plan, status: "skipped" });
 		}
+		try {
+			await options.roleSyncProvider.syncRoles({
+				authId: plan.member.authId,
+				discordUserId: plan.member.discordUserId,
+				guildId: plan.member.guildId,
+				roleIds: plan.roleIds,
+				roleNames: plan.roleNames,
+				nickname: plan.nickname,
+			});
+		} catch (error) {
+			return recordRoleSyncAttempt({
+				plan,
+				status: "failed",
+				error:
+					error instanceof Error
+						? error.message
+						: "Role sync failed.",
+			});
+		}
+
+		const member = await em.findOneOrFail(discordModels.member, {
+			authId: plan.member.authId,
+		});
+		const timestamp = new Date();
+		member.lastRoleSyncAt = timestamp;
+		member.updatedAt = timestamp;
+		return recordRoleSyncAttempt({ plan, status: "synced" });
 	}
 
 	return {
@@ -300,7 +334,7 @@ export function createDiscordApi(
 			);
 			if (result.error) throw result.error;
 			// The link and consumed code have committed before contacting Discord.
-			await this.syncMemberRoles({ authId: input.authId });
+			await syncMemberRoles({ authId: input.authId });
 			return result.member;
 		},
 
@@ -310,49 +344,7 @@ export function createDiscordApi(
 			return buildRoleSyncPlan(input.authId);
 		},
 
-		async syncMemberRoles(input: {
-			authId: AuthId;
-		}): Promise<DiscordRoleSyncAttempt> {
-			const plan = await buildRoleSyncPlan(input.authId);
-			if (!options.roleSyncProvider) {
-				return recordRoleSyncAttempt({ plan, status: "skipped" });
-			}
-			try {
-				await options.roleSyncProvider.syncRoles({
-					authId: plan.member.authId,
-					discordUserId: plan.member.discordUserId,
-					guildId: plan.member.guildId,
-					roleIds: plan.roleIds,
-					roleNames: plan.roleNames,
-					nickname: plan.nickname,
-				});
-				{
-					const updatedRows = await em.find(discordModels.member, {
-						authId: plan.member.authId,
-					});
-					for (const row of updatedRows)
-						em.assign(
-							row,
-							{
-								lastRoleSyncAt: new Date(),
-								updatedAt: new Date(),
-							},
-							{ ignoreUndefined: true },
-						);
-					await em.flush();
-				}
-				return recordRoleSyncAttempt({ plan, status: "synced" });
-			} catch (error) {
-				return recordRoleSyncAttempt({
-					plan,
-					status: "failed",
-					error:
-						error instanceof Error
-							? error.message
-							: "Role sync failed.",
-				});
-			}
-		},
+		syncMemberRoles,
 
 		models: discordModels,
 	};
