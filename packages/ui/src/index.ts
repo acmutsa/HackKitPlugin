@@ -123,3 +123,5 @@ export {
 export { Textarea } from "./components/ui/textarea";
 
 export { showHackkitError } from "./http-error";
+
+export { uploadProfilePhotoFile, uploadResumeFile } from "./file-uploads";

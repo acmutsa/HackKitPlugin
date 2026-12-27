@@ -1,9 +1,8 @@
 "use client";
 
-import { HackerRegistrationForm } from "@hackkit/ui";
+import { HackerRegistrationForm, uploadResumeFile } from "@hackkit/ui";
 import type { User } from "@hackkit/core";
 import type { HackerRegistrationOptions } from "@hackkit/config";
-import { uploadResumeFile } from "@/lib/upload-resume";
 
 export function HackerRegistrationClient({
 	currentUser,

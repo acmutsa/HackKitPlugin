@@ -158,14 +158,10 @@ test("production HTTP auth, request isolation, permissions, Core and plugin tran
 	).toMatchObject({ status: 404 });
 });
 
-test("minimal local uploads roundtrip and preserve resume access checks", async ({
+test("file uploads enforce ownership and keep resumes private", async ({
 	app,
 	request,
 }) => {
-	test.skip(
-		app.template.id !== "minimal",
-		"The full template uses S3 in production.",
-	);
 	const account = await signup(request, app.baseURL);
 	const other = await signup(request, app.baseURL);
 	expect(
@@ -195,7 +191,29 @@ test("minimal local uploads roundtrip and preserve resume access checks", async 
 			typeof target.storedFileReference !== "string"
 		)
 			throw new Error("Invalid local upload target.");
-		expect(new URL(target.uploadUrl).origin).toBe(app.baseURL);
+		const upload = new URL(target.uploadUrl);
+		if (app.template.id === "full") {
+			// Validate signed URLs using the fixture credentials, without contacting S3.
+			expect(upload.hostname).toMatch(/(^|\.)example\.invalid$/);
+			expect(upload.searchParams.has("X-Amz-Signature")).toBe(true);
+			const view = await request.get(target.storedFileReference, {
+				headers: { cookie: account.cookie },
+				maxRedirects: 0,
+			});
+			expect(view.status()).toBe(307);
+			const destination = new URL(view.headers().location);
+			expect(destination.pathname).toBe(upload.pathname);
+			expect(destination.searchParams.has("X-Amz-Signature")).toBe(true);
+			if (location === "resumes") {
+				const denied = await request.get(target.storedFileReference, {
+					headers: { cookie: other.cookie },
+					maxRedirects: 0,
+				});
+				expect(denied.status()).toBe(401);
+			}
+			continue;
+		}
+		expect(upload.origin).toBe(app.baseURL);
 		const bytes = Buffer.from("E2E file upload");
 		expect(
 			(
@@ -205,6 +223,11 @@ test("minimal local uploads roundtrip and preserve resume access checks", async 
 				})
 			).status(),
 		).toBe(401);
+		const unauthorizedWrite = await request.put(target.uploadUrl, {
+			headers: { cookie: other.cookie },
+			data: bytes,
+		});
+		expect(unauthorizedWrite.status()).toBe(403);
 		expect(
 			(
 				await request.put(target.uploadUrl, {
@@ -213,6 +236,11 @@ test("minimal local uploads roundtrip and preserve resume access checks", async 
 				})
 			).status(),
 		).toBe(204);
+		const duplicate = await request.put(target.uploadUrl, {
+			headers: { cookie: account.cookie },
+			data: Buffer.from("duplicate"),
+		});
+		expect(duplicate.status()).toBe(409);
 		if (location === "resumes") {
 			await completeRegistration(
 				app.baseURL,
@@ -240,6 +268,10 @@ test("minimal local uploads roundtrip and preserve resume access checks", async 
 			headers: { cookie: account.cookie },
 		});
 		expect(viewed.status()).toBe(200);
+		expect(viewed.headers()["content-type"]).toBe(
+			location === "resumes" ? "application/pdf" : "image/png",
+		);
+		expect(viewed.headers()["x-content-type-options"]).toBe("nosniff");
 		expect(await viewed.body()).toEqual(bytes);
 	}
 });

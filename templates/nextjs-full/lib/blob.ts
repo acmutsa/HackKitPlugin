@@ -1,15 +1,13 @@
 import "server-only";
+import { createFileHandlers } from "@hackkit/next";
+import { getRuntime } from "./runtime";
 
-import {
-	createLocalBlobStorage,
-	type LocalBlobStorage,
-} from "@hackkit/blob-local";
-import { createS3BlobStorage, type S3BlobStorage } from "@hackkit/blob-s3";
-import type { BlobStorageAdapterWithView } from "@hackkit/core";
+import { createLocalBlobStorage } from "@hackkit/blob-local";
+import { createS3BlobStorage } from "@hackkit/blob-s3";
 import { appConfig, resolveAppBaseUrl } from "./app-config";
 import { env } from "../env";
 
-export function createBlobStorageFromConfig(): BlobStorageAdapterWithView {
+function createBlobStorageFromConfig() {
 	const blob = appConfig.blob;
 	if (blob?.adapter === "s3") {
 		return createS3BlobStorage({
@@ -30,25 +28,12 @@ export function createBlobStorageFromConfig(): BlobStorageAdapterWithView {
 	});
 }
 
-let blobStorage: BlobStorageAdapterWithView | null = null;
-
-export function getBlobStorage(): BlobStorageAdapterWithView {
-	if (!blobStorage) {
-		blobStorage = createBlobStorageFromConfig();
-	}
-	return blobStorage;
+let storage: ReturnType<typeof createBlobStorageFromConfig> | undefined;
+function getBlobStorage() {
+	return (storage ??= createBlobStorageFromConfig());
 }
 
-export function isLocalBlobStorage(
-	storage: BlobStorageAdapterWithView,
-): storage is LocalBlobStorage {
-	return (
-		"resolveAbsolutePath" in storage && "ensureDirectoryForKey" in storage
-	);
-}
-
-export function isS3BlobStorage(
-	storage: BlobStorageAdapterWithView,
-): storage is S3BlobStorage {
-	return "getPresignedViewUrl" in storage;
-}
+export const files = createFileHandlers({
+	getRuntime,
+	getStorage: getBlobStorage,
+});

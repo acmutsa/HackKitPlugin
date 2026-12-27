@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createBlobKey, storedFileReference } from "@hackkit/core/files";
 import {
 	GetObjectCommand,
 	PutObjectCommand,
@@ -21,15 +21,8 @@ export type S3BlobStorageOptions = {
 	presignExpiresInSeconds?: number;
 };
 
-function buildStoredFileReference(
-	filesRoutePrefix: string,
-	key: string,
-): string {
-	return `${filesRoutePrefix}/view?key=${encodeURIComponent(key)}`;
-}
-
 export type S3BlobStorage = BlobStorageAdapterWithView & {
-	getPresignedViewUrl(key: string): Promise<string>;
+	getPresignedViewUrl(key: string, contentType?: string): Promise<string>;
 };
 
 export function createS3BlobStorage(
@@ -51,10 +44,7 @@ export function createS3BlobStorage(
 
 	return {
 		async getUploadTarget(input): Promise<BlobUploadTarget> {
-			const extension = input.fileName.includes(".")
-				? input.fileName.split(".").pop()
-				: undefined;
-			const key = `${input.location}/${randomUUID()}${extension ? `.${extension}` : ""}`;
+			const key = createBlobKey(input);
 			const uploadUrl = await getSignedUrl(
 				client,
 				new PutObjectCommand({
@@ -65,10 +55,7 @@ export function createS3BlobStorage(
 			);
 			return {
 				uploadUrl,
-				storedFileReference: buildStoredFileReference(
-					filesRoutePrefix,
-					key,
-				),
+				storedFileReference: storedFileReference(key, filesRoutePrefix),
 			};
 		},
 
@@ -91,12 +78,18 @@ export function createS3BlobStorage(
 			}
 		},
 
-		async getPresignedViewUrl(key: string): Promise<string> {
+		async getPresignedViewUrl(key, contentType): Promise<string> {
 			return getSignedUrl(
 				client,
 				new GetObjectCommand({
 					Bucket: options.bucket,
 					Key: key,
+					ResponseContentType: contentType,
+					ResponseContentDisposition:
+						contentType && !contentType.startsWith("image/")
+							? "attachment"
+							: undefined,
+					ResponseCacheControl: "private, no-store",
 				}),
 				{ expiresIn },
 			);

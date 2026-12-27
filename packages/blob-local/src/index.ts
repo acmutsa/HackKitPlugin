@@ -1,11 +1,13 @@
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join, normalize, relative, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
-import type {
-	BlobStorageAdapterWithView,
-	BlobUploadTarget,
-	BlobViewResult,
-} from "@hackkit/core";
+import { constants } from "node:fs";
+import { link, lstat, mkdir, open, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import {
+	createDirectUploadTarget,
+	isStoragePath,
+	type BlobStorageAdapterWithView,
+} from "@hackkit/core/files";
 
 export type LocalBlobStorageOptions = {
 	baseDir: string;
@@ -13,73 +15,91 @@ export type LocalBlobStorageOptions = {
 	appBaseUrl?: string;
 };
 
-function sanitizeKey(key: string): string {
-	const normalized = normalize(key).replace(/^(\.\.(\/|\\|$))+/, "");
-	if (normalized.startsWith("..")) {
-		throw new Error("Invalid storage key.");
-	}
-	return normalized;
-}
-
-function buildStoredFileReference(
-	filesRoutePrefix: string,
-	key: string,
-): string {
-	return `${filesRoutePrefix}/view?key=${encodeURIComponent(key)}`;
-}
-
 export type LocalBlobStorage = BlobStorageAdapterWithView & {
 	resolveAbsolutePath(key: string): string;
 	ensureDirectoryForKey(key: string): Promise<string>;
+	writeObject(input: {
+		key: string;
+		body: ReadableStream<Uint8Array>;
+	}): Promise<boolean>;
 };
 
 export function createLocalBlobStorage(
 	options: LocalBlobStorageOptions,
 ): LocalBlobStorage {
 	const baseDir = resolve(options.baseDir);
-	const filesRoutePrefix = options.filesRoutePrefix ?? "/api/files";
-	const appBaseUrl = options.appBaseUrl ?? "";
 
-	const storage: LocalBlobStorage = {
-		async getUploadTarget(input): Promise<BlobUploadTarget> {
-			const extension = input.fileName.includes(".")
-				? input.fileName.split(".").pop()
-				: undefined;
-			const key = sanitizeKey(
-				`${input.location}/${randomUUID()}${extension ? `.${extension}` : ""}`,
+	function resolveAbsolutePath(key: string) {
+		if (!isStoragePath(key)) throw new Error("Invalid storage key.");
+		return join(baseDir, key);
+	}
+
+	// Walk the directory tree without following links outside the configured root.
+	async function filePath(key: string, create: boolean) {
+		const path = resolveAbsolutePath(key);
+		let directory = baseDir;
+		if (create) await mkdir(directory, { recursive: true });
+		for (const part of key.split("/").slice(0, -1)) {
+			directory = join(directory, part);
+			if (create) await mkdir(directory, { recursive: true });
+			if (!(await lstat(directory)).isDirectory()) {
+				throw new Error("Invalid storage directory.");
+			}
+		}
+		return path;
+	}
+
+	return {
+		resolveAbsolutePath,
+		ensureDirectoryForKey: (key) => filePath(key, true),
+
+		async getUploadTarget(input) {
+			return createDirectUploadTarget(
+				input,
+				options.appBaseUrl ?? "",
+				options.filesRoutePrefix,
 			);
-			const storedFileReference = buildStoredFileReference(
-				filesRoutePrefix,
-				key,
-			);
-			const uploadUrl = `${appBaseUrl}${filesRoutePrefix}/upload?key=${encodeURIComponent(key)}`;
-			return { uploadUrl, storedFileReference };
 		},
 
-		async readObject(input): Promise<BlobViewResult | null> {
-			const key = sanitizeKey(input.key);
-			const filePath = join(baseDir, key);
-			const relativePath = relative(baseDir, filePath);
-			if (relativePath.startsWith("..")) return null;
+		async readObject({ key }) {
 			try {
-				const body = await readFile(filePath);
-				return { body };
-			} catch {
-				return null;
+				const path = await filePath(key, false);
+				const file = await open(
+					path,
+					constants.O_RDONLY | constants.O_NOFOLLOW,
+				);
+				return { body: Readable.toWeb(file.createReadStream()) };
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					"code" in error &&
+					error.code === "ENOENT"
+				)
+					return null;
+				throw error;
 			}
 		},
 
-		resolveAbsolutePath(key: string): string {
-			const sanitized = sanitizeKey(key);
-			return join(baseDir, sanitized);
-		},
-
-		async ensureDirectoryForKey(key: string): Promise<string> {
-			const filePath = storage.resolveAbsolutePath(key);
-			await mkdir(dirname(filePath), { recursive: true });
-			return filePath;
+		async writeObject({ key, body }) {
+			const path = await filePath(key, true);
+			// Publish only a complete upload. Linking fails if the key is already taken.
+			const temporary = `${path}.${crypto.randomUUID()}.upload`;
+			const file = await open(temporary, "wx", 0o600);
+			try {
+				await pipeline(body, file.createWriteStream());
+				await link(temporary, path);
+				return true;
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					"code" in error &&
+					error.code === "EEXIST"
+				)
+					return false;
+				throw error;
+			} finally {
+				await rm(temporary, { force: true });
+			}
 		},
 	};
-
-	return storage;
 }
