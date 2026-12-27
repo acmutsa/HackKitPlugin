@@ -148,7 +148,9 @@ export function useHackKitNavigation(): HackKitNavigation {
 }
 
 /** Bind a plugin's type-only endpoints using the provider's HTTP settings. */
-export function useHackkitClient<TEndpoints extends HttpEndpoints = {}>() {
+export function useHackkitClient<
+	TEndpoints extends HttpEndpoints = Record<never, never>,
+>() {
 	const { options } = useHackKitUI().client;
 	return React.useMemo(
 		() => createHackkitClient<TEndpoints>(options),

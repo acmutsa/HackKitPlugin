@@ -1,8 +1,4 @@
-import {
-	createTestHackkit,
-	createTestUser,
-	type TestHackkit,
-} from "../testing";
+import { createTestHackkit, createTestUser } from "../testing";
 import { describe, expect, it } from "vitest";
 import { CorePermission } from "../permissions";
 import { seedTestOwner } from "./seed-test-owner";

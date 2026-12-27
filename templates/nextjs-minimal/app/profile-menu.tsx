@@ -47,7 +47,6 @@ export function ProfileMenu({
 				aria-expanded={isOpen}
 			>
 				{image ? (
-					// eslint-disable-next-line @next/next/no-img-element
 					<img
 						src={image}
 						alt=""

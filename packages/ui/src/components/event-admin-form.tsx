@@ -7,7 +7,6 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { cn } from "../lib/cn";
-import { toDateTimeLocalValue } from "../lib/datetime-local";
 import { useHackKitUI } from "../provider";
 import type { EventAdminFormProps, EventFormValues } from "../types";
 import { Button } from "./ui/button";

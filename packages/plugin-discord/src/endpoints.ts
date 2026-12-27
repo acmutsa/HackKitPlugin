@@ -20,7 +20,7 @@ export function createDiscordEndpoints(run: RequestRunner) {
 		sync_member_roles: post(
 			"/discord/sync-member-roles",
 			z.undefined(),
-			async ({ api, actorAuthId }, input) =>
+			async ({ api, actorAuthId }) =>
 				api.syncMemberRoles({ authId: actorAuthId }),
 		),
 	};

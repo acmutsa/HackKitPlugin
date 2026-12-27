@@ -12,7 +12,7 @@ export function createSettingEndpoints(run: RequestRunner) {
 		listSettings: post(
 			"/settings/list",
 			z.undefined(),
-			async ({ hackkit, actorAuthId }, input) =>
+			async ({ hackkit, actorAuthId }) =>
 				hackkit.settings.list({ actorAuthId }),
 		),
 		setSettings: post(

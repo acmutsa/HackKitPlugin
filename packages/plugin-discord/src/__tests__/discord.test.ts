@@ -5,11 +5,7 @@ import {
 } from "@hackkit/core/testing";
 import { describe, expect, it } from "vitest";
 
-import {
-	discordPlugin,
-	type DiscordApi,
-	type DiscordRoleSyncInput,
-} from "../index";
+import { discordPlugin, type DiscordRoleSyncInput } from "../index";
 
 async function createDiscordHackkit() {
 	const syncInputs: DiscordRoleSyncInput[] = [];

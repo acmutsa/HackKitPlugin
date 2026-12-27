@@ -110,7 +110,9 @@ export async function loadHackkitConfig(
 		return resolveHackkitConfig(config);
 	} catch (error) {
 		if (error instanceof Error) {
-			throw new Error(`${error.message} Config path: ${configPath}`);
+			throw new Error(`${error.message} Config path: ${configPath}`, {
+				cause: error,
+			});
 		}
 		throw error;
 	}

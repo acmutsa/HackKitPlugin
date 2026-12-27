@@ -12,7 +12,7 @@ export function createRsvpEndpoints(run: RequestRunner) {
 		confirmRsvp: post(
 			"/rsvp/confirm",
 			z.undefined(),
-			async ({ hackkit, actorAuthId }, input) =>
+			async ({ hackkit, actorAuthId }) =>
 				hackkit.rsvp.confirm({ authId: actorAuthId }),
 		),
 		cancelRsvp: post(

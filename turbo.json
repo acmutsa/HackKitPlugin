@@ -85,7 +85,6 @@
         "^build"
       ]
     },
-    "lint": {},
     "start": {
       "cache": false,
       "persistent": true,

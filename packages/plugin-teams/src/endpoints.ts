@@ -44,8 +44,7 @@ export function createTeamsEndpoints(run: RequestRunner) {
 		leave: post(
 			"/teams/leave",
 			z.undefined(),
-			async ({ api, actorAuthId }, input) =>
-				api.leaveTeam({ actorAuthId }),
+			async ({ api, actorAuthId }) => api.leaveTeam({ actorAuthId }),
 		),
 		remove_member: post(
 			"/teams/remove-member",

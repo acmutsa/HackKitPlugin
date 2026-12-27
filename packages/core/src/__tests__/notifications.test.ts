@@ -1,8 +1,4 @@
-import {
-	createTestHackkit,
-	createTestUser,
-	type TestHackkit,
-} from "../testing";
+import { createTestHackkit, createTestUser } from "../testing";
 import { describe, expect, it } from "vitest";
 import { CoreNotificationKind, type NotificationChannel } from "../index";
 

@@ -54,6 +54,7 @@ async function scaffold(directory: string, template: Template) {
 		) {
 			throw new Error(
 				`Destination already exists: ${target}. Choose a new directory.`,
+				{ cause: error },
 			);
 		}
 		throw error;
