@@ -6,7 +6,8 @@ import type { HackkitRuntimeContext } from "../hackkit-context";
 import { HackKitError, parseInput } from "../errors";
 import { withDomainLog } from "../domain-log";
 import { coreModels } from "../models";
-import { CorePermission } from "../permissions";
+import { CorePermission, hasSuperAdmin } from "../permissions";
+import { requireRemainingSuperAdmin } from "./roles";
 import type { CompetitorRegistrationPolicy } from "./registration-policy";
 import {
 	approveUserSchema,
@@ -139,9 +140,9 @@ export function createUsersApi(context: UsersApiContext) {
 	) {
 		const principal = await requirePermission(actorAuthId, permission);
 		const target = await requireUserEntity(em, targetAuthId);
-		if (target.roleId)
-			assertCanManageRole(principal, await getRoleOrThrow(target.roleId));
-		return target;
+		const role = target.roleId ? await getRoleOrThrow(target.roleId) : null;
+		if (role) assertCanManageRole(principal, role);
+		return { target, role };
 	}
 
 	return {
@@ -267,7 +268,7 @@ export function createUsersApi(context: UsersApiContext) {
 					"users.approveUser",
 					{ actorAuthId, targetAuthId },
 					async () => {
-						const target = await requireManageUser(
+						const { target } = await requireManageUser(
 							actorAuthId,
 							targetAuthId,
 							CorePermission.UsersApprove,
@@ -292,8 +293,8 @@ export function createUsersApi(context: UsersApiContext) {
 				banUserSchema,
 				input,
 			);
-			return withOperationLock(em, `ban:${targetAuthId}`, async () => {
-				await requireManageUser(
+			return withOperationLock(em, "roles", async () => {
+				const { role } = await requireManageUser(
 					actorAuthId,
 					targetAuthId,
 					CorePermission.UsersBan,
@@ -302,6 +303,10 @@ export function createUsersApi(context: UsersApiContext) {
 					authId: targetAuthId,
 				});
 				if (existing) return serialize(existing);
+				if (role && hasSuperAdmin(role.permissions))
+					await requireRemainingSuperAdmin(em, {
+						userId: targetAuthId,
+					});
 				const created = em.create(coreModels.userBan, {
 					authId: targetAuthId,
 					reason,
@@ -318,7 +323,7 @@ export function createUsersApi(context: UsersApiContext) {
 				unbanUserSchema,
 				input,
 			);
-			return withOperationLock(em, `ban:${targetAuthId}`, async () => {
+			return withOperationLock(em, "roles", async () => {
 				await requireManageUser(
 					actorAuthId,
 					targetAuthId,

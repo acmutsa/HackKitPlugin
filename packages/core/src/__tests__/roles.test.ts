@@ -3,6 +3,38 @@ import { CorePermission } from "../permissions";
 import { createTestHackkit, createTestUser } from "../testing";
 import { seedTestOwner } from "./seed-test-owner";
 
+it("keeps one active super admin while allowing an ownership handoff", async () => {
+	const kit = await createTestHackkit();
+	const owner = await seedTestOwner(kit);
+	const actorAuthId = "owner-auth";
+	const participant = await kit.roles.createRole({
+		actorAuthId,
+		name: "Participant",
+		position: 10,
+		permissions: [],
+	});
+	const self = { actorAuthId, targetAuthId: actorAuthId };
+	const demote = () =>
+		kit.roles.assignRoleToUser({ ...self, roleId: participant.id });
+
+	await expect(kit.users.banUser(self)).rejects.toMatchObject({
+		code: "INVALID_OPERATION",
+	});
+	await seedTestOwner(kit, "successor");
+	await expect(
+		kit.roles.updateRole({
+			actorAuthId,
+			roleId: owner.id,
+			permissions: [],
+		}),
+	).rejects.toMatchObject({ code: "INVALID_OPERATION" });
+	const successor = { actorAuthId, targetAuthId: "successor" };
+	await kit.users.banUser(successor);
+	await expect(demote()).rejects.toMatchObject({ code: "INVALID_OPERATION" });
+	await kit.users.unbanUser(successor);
+	await expect(demote()).resolves.toMatchObject({ roleId: participant.id });
+});
+
 it("keeps the default participant role available before the first registration", async () => {
 	const kit = await createTestHackkit({
 		defaultCompetitorRoleId: "participant",

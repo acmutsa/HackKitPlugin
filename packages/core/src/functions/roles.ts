@@ -4,7 +4,7 @@ import type { HackkitRuntimeContext } from "../hackkit-context";
 import { withOperationLock } from "../mikro/operation";
 import { requireUserEntity } from "../mikro/user";
 import { coreModels } from "../models";
-import { CorePermission } from "../permissions";
+import { CorePermission, hasSuperAdmin } from "../permissions";
 import {
 	assignRoleSchema,
 	createRoleSchema,
@@ -17,6 +17,39 @@ export async function requireRoleEntity(em: EntityManager, id: RoleId) {
 	const role = await em.findOne(coreModels.role, { id });
 	if (!role) throw new HackKitError("NOT_FOUND", "Role not found.");
 	return role;
+}
+
+/** Run under the roles lock. A role edit can demote several owners at once. */
+export async function requireRemainingSuperAdmin(
+	em: EntityManager,
+	removing: { roleId: RoleId } | { userId: AuthId },
+) {
+	const roles = await em.find(
+		coreModels.role,
+		"roleId" in removing ? { id: { $ne: removing.roleId } } : {},
+		{ fields: ["id", "permissions"], disableIdentityMap: true },
+	);
+	const roleIds = roles
+		.filter((role) => hasSuperAdmin(role.permissions))
+		.map((role) => role.id);
+	if (roleIds.length) {
+		const remaining = {
+			roleId: { $in: roleIds },
+			...("userId" in removing && { id: { $ne: removing.userId } }),
+		};
+		const [total, suspended] = await Promise.all([
+			em.count(coreModels.user, remaining),
+			em.count<{ authId: string | Pick<User, "id" | "roleId"> }>(
+				coreModels.userBan.meta.class,
+				{ authId: remaining },
+			),
+		]);
+		if (total > suspended) return;
+	}
+	throw new HackKitError(
+		"INVALID_OPERATION",
+		"Keep at least one active super admin. Grant another account a super admin role first.",
+	);
 }
 
 export function createRolesApi({
@@ -108,6 +141,12 @@ export function createRolesApi({
 						principal,
 						parsed.permissions,
 					);
+				if (
+					parsed.permissions &&
+					hasSuperAdmin(role.permissions) &&
+					!hasSuperAdmin(parsed.permissions)
+				)
+					await requireRemainingSuperAdmin(em, { roleId: role.id });
 				em.assign(
 					role,
 					{
@@ -168,11 +207,17 @@ export function createRolesApi({
 					principal,
 					nextRole.permissions,
 				);
-				if (target.roleId)
-					accessControl.assertCanManageRole(
-						principal,
-						await getRoleOrThrow(target.roleId),
-					);
+				if (target.roleId) {
+					const currentRole = await getRoleOrThrow(target.roleId);
+					accessControl.assertCanManageRole(principal, currentRole);
+					if (
+						hasSuperAdmin(currentRole.permissions) &&
+						!hasSuperAdmin(nextRole.permissions)
+					)
+						await requireRemainingSuperAdmin(em, {
+							userId: target.id,
+						});
+				}
 				target.roleId = parsed.roleId;
 				target.updatedAt = now();
 				await em.flush();

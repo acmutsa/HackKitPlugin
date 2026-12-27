@@ -195,6 +195,12 @@ for (const target of targets) {
 						);
 						owner.roleId = "core.owner";
 						await ownerScope.em.flush();
+						await expect(
+							ownerScope.hackkit.users.banUser({
+								actorAuthId: ownerId,
+								targetAuthId: ownerId,
+							}),
+						).rejects.toMatchObject({ code: "INVALID_OPERATION" });
 						await ownerScope.hackkit.settings.setMany({
 							actorAuthId: ownerId,
 							values: [
