@@ -1,0 +1,24 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_TRUSTED_ORIGINS", "BETTER_AUTH_URL", "DATABASE_URL",
+        "HACKKIT_LOCAL_BLOB_BASE_DIR", "HACKKIT_MIGRATIONS_PATH", "NEXT_PUBLIC_APP_URL"
+      ]
+    },
+    "dev": {
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_TRUSTED_ORIGINS", "BETTER_AUTH_URL", "DATABASE_URL",
+        "HACKKIT_LOCAL_BLOB_BASE_DIR", "HACKKIT_MIGRATIONS_PATH", "NEXT_PUBLIC_APP_URL"
+      ]
+    },
+    "start": {
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_TRUSTED_ORIGINS", "BETTER_AUTH_URL", "DATABASE_URL",
+        "HACKKIT_LOCAL_BLOB_BASE_DIR", "HACKKIT_MIGRATIONS_PATH", "NEXT_PUBLIC_APP_URL"
+      ]
+    }
+  }
+}
