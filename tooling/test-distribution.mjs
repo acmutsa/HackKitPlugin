@@ -236,9 +236,11 @@ async function verify(template) {
 		HACKKIT_MIGRATIONS_PATH: "db/migrations/sqlite",
 		NPM_CONFIG_USERCONFIG: config,
 	});
-	const css = join(app, ".next/static/css");
+	const css = join(app, ".next/static");
 	const styles = await Promise.all(
-		(await readdir(css)).map((file) => readFile(join(css, file), "utf8")),
+		(await readdir(css, { recursive: true }))
+			.filter((file) => file.endsWith(".css"))
+			.map((file) => readFile(join(css, file), "utf8")),
 	);
 	assert.ok(
 		styles.some((sheet) => sheet.includes(".ring-offset-background")),

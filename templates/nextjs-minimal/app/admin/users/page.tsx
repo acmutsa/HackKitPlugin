@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminUsersPage({
 	searchParams,
 }: {
-	searchParams: { page?: string; q?: string };
+	searchParams: Promise<{ page?: string; q?: string }>;
 }) {
 	const { page, q } = await searchParams;
 	const runtime = await getRuntime();

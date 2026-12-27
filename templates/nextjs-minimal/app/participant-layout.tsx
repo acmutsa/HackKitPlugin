@@ -1,8 +1,6 @@
 import type * as React from "react";
 import { getPageGuards } from "@/lib/runtime";
 
-export const dynamic = "force-dynamic";
-
 export default async function ParticipantLayout({
 	children,
 }: {

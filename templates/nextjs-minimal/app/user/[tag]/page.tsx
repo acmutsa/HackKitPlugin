@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 export default async function PublicUserProfilePage({
 	params,
 }: {
-	params: { tag: string };
+	params: Promise<{ tag: string }>;
 }) {
-	const tag = decodeURIComponent(params.tag);
+	const { tag } = await params;
 	const profile = await (
 		await getHackkit()
 	).users.getPublicProfileByHackTag(tag);

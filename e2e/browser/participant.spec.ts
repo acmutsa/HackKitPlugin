@@ -108,12 +108,19 @@ test("a seeded owner can open basic administration", async ({
 	await expect(page.getByRole("table")).toContainText(owner.email);
 });
 
-test("a failed sign-in request can be retried without reloading", async ({
+test("a stale session allows signing in and retrying a failed request", async ({
 	app,
 	page,
 	request,
 }) => {
 	const account = await signup(request, app.baseURL);
+	await page.context().addCookies([
+		{
+			name: "better-auth.session_token",
+			value: "expired",
+			url: app.baseURL,
+		},
+	]);
 	await page.goto("/sign-in");
 	await page.getByLabel("Email", { exact: true }).fill(account.email);
 	await page.getByLabel("Password", { exact: true }).fill(account.password);

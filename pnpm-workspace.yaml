@@ -8,10 +8,9 @@ allowBuilds:
   workerd: true
 overrides:
   "@libsql/kysely-libsql>@libsql/client": "0.17.4"
+  "tsup>esbuild": "0.28.2"
+  "satori>fflate": "0.7.5"
 packageExtensions:
-  "next@14.2.35":
-    peerDependencies:
-      "@types/react": "*"
   "qrcode.react@4.2.0":
     peerDependencies:
       "@types/react": "*"

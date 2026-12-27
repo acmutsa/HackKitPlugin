@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 export default async function AdminUserDetailPage({
 	params,
 }: {
-	params: { authId: string };
+	params: Promise<{ authId: string }>;
 }) {
 	const runtime = await getRuntime();
 	const actorAuthId = await runtime.getAuthId();
-	const targetAuthId = decodeURIComponent(params.authId);
+	const { authId: targetAuthId } = await params;
 	const [record, roles] = await Promise.all([
 		runtime.hackkit.admin.getUser({ actorAuthId, targetAuthId }),
 		runtime.hackkit.roles.listRoles({ actorAuthId }),

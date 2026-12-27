@@ -44,19 +44,19 @@
     "@hackkit/ui": "workspace:*",
     "sonner": "^1.5.0",
     "zod": "^4.6.7",
-    "@mikro-orm/core": "7.2.1",
+    "@mikro-orm/core": "7.2.16",
     "better-call": "1.4.0"
   },
   "peerDependencies": {
-    "next": ">=14",
+    "next": "^15.5.29 || ^16.4.5",
     "react": ">=18",
     "react-dom": ">=18"
   },
   "devDependencies": {
-    "@types/react": "18.3.3",
-    "@types/react-dom": "18.3.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "typescript": "5.9.3",
-    "vitest": "^3.2.4",
+    "vitest": "^4.1.12",
     "tsup": "^8.5.1"
   },
   "license": "MIT",

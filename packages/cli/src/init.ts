@@ -17,6 +17,7 @@ type InitOptions = {
 
 const ignore = `node_modules/
 .next/
+next-env.d.ts
 out/
 .data/
 .env*

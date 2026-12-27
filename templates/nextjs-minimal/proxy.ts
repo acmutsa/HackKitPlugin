@@ -1,37 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const AUTH_ROUTE_PATHS = new Set(["/sign-in", "/sign-up"]);
-const PUBLIC_ROUTE_PATHS = new Set([
-	"/",
-	"/favicon.ico",
-	"/registration-closed",
-	"/suspended",
-]);
-const PUBLIC_ROUTE_PREFIXES = ["/api/", "/i/approval", "/schedule", "/user/"];
 const PROTECTED_ROUTE_PREFIXES = [
 	"/admin",
 	"/dashboard",
-	"/invites",
 	"/onboarding",
-	"/pass",
 	"/register",
-	"/rsvp",
 	"/settings",
-	"/teams",
 ];
 
 function hasAuthSessionCookie(request: NextRequest): boolean {
 	return request.cookies
 		.getAll()
-		.some((cookie) => cookie.name.includes("better-auth.session_token"));
-}
-
-function isPublicRoute(pathname: string): boolean {
-	return (
-		PUBLIC_ROUTE_PATHS.has(pathname) ||
-		AUTH_ROUTE_PATHS.has(pathname) ||
-		PUBLIC_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-	);
+		.some(
+			(cookie) =>
+				cookie.name === "better-auth.session_token" ||
+				cookie.name === "__Secure-better-auth.session_token",
+		);
 }
 
 function isProtectedRoute(pathname: string): boolean {
@@ -40,9 +24,8 @@ function isProtectedRoute(pathname: string): boolean {
 	);
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
 	const { pathname } = request.nextUrl;
-	const hasSession = hasAuthSessionCookie(request);
 
 	if (pathname.startsWith("/@")) {
 		const tag = pathname.slice(2).split("/")[0];
@@ -51,11 +34,8 @@ export function middleware(request: NextRequest) {
 		}
 	}
 
-	if (AUTH_ROUTE_PATHS.has(pathname) && hasSession) {
-		return NextResponse.redirect(new URL("/", request.url));
-	}
-
-	if (!hasSession && isProtectedRoute(pathname) && !isPublicRoute(pathname)) {
+	// Only the server page can tell whether a session cookie is still valid.
+	if (isProtectedRoute(pathname) && !hasAuthSessionCookie(request)) {
 		const signInUrl = new URL("/sign-in", request.url);
 		signInUrl.searchParams.set(
 			"next",

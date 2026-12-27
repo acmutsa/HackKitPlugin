@@ -6,11 +6,11 @@ import { MySqlDriver } from "@mikro-orm/mysql";
 import { PostgreSqlDriver } from "@mikro-orm/postgresql";
 import { env } from "../env";
 
+// SQLite files and migration history live on the host, outside the Next.js bundle.
 // Next and the application's database scripts run from the application directory.
-const appDirectory = process.cwd();
 const migrations = {
 	path: resolve(
-		appDirectory,
+		/* turbopackIgnore: true */
 		env.migrationsPath ??
 			`db/migrations/${env.databaseDialect === "libsql" ? "sqlite" : env.databaseDialect}`,
 	),
@@ -38,7 +38,7 @@ function resolveDatabaseOptions(): HackKitDatabaseOptions {
 					env.databaseUrl === ":memory:"
 						? ":memory:"
 						: resolve(
-								appDirectory,
+								/* turbopackIgnore: true */
 								env.databaseUrl.replace(/^file:/, ""),
 							),
 				migrations,

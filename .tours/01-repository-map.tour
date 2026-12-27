@@ -33,8 +33,8 @@
 		{
 			"file": ".npmrc",
 			"pattern": "resolve-peers-from-workspace-root = false",
-			"title": "Keep the React dependency contexts separate",
-			"description": "The reference templates use React 18, while the Worker/demo and docs applications use React 19. These pnpm settings keep peer resolution from automatically using the workspace root and disable deduplication across peer contexts.\n\nA workspace install can therefore include different React contexts for separate applications. Inspect each package's actual dependencies before changing this setting or assuming all consumers run one framework version. The lockfile records the resolved contexts."
+			"title": "Check peer dependencies in each app",
+			"description": "The starters and demo use React 19. These pnpm settings keep peer resolution local to each application and disable deduplication across peer contexts.\n\nA workspace install can therefore include different React contexts for separate applications. Inspect each package's actual dependencies before changing this setting or assuming all consumers run one framework version. The lockfile records the resolved contexts."
 		},
 		{
 			"file": "packages/core/package.json",

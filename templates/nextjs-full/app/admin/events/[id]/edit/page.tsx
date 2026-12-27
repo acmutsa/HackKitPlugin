@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function EditEventPage({
 	params,
 }: {
-	params: { id: string };
+	params: Promise<{ id: string }>;
 }) {
 	const pageGuards = await getPageGuards();
 	const principal = await pageGuards.requirePermission(
@@ -16,7 +16,7 @@ export default async function EditEventPage({
 	);
 	const hackkit = await getHackkit();
 	const event = await hackkit.events.getEvent({
-		eventId: params.id,
+		eventId: (await params).id,
 		actorAuthId: principal.user.id,
 	});
 

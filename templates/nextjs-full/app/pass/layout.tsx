@@ -1,1 +1,3 @@
-export { default, dynamic } from "../participant-layout";
+export { default } from "../participant-layout";
+
+export const dynamic = "force-dynamic";
