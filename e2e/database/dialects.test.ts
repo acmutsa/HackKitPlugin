@@ -388,6 +388,29 @@ for (const target of targets) {
 								);
 							}),
 						).rejects.toThrow();
+						// Exercise the ordered waitlist update with this driver's identifier quoting.
+						const queue = core.createScope();
+						for (const [index, authId] of ids.entries()) {
+							queue.em.create(coreModels.rsvp, {
+								authId,
+								status: "waitlisted",
+								waitlistPosition: index + 1,
+							});
+						}
+						await queue.em.flush();
+						await queue.hackkit.rsvp.cancel({
+							actorAuthId: ownerId,
+							targetAuthId: ids[0],
+						});
+						expect(
+							await core
+								.createScope()
+								.hackkit.rsvp.getRsvp(ids[1]),
+						).toMatchObject({
+							status: "waitlisted",
+							waitlistPosition: 1,
+						});
+
 						const cleanup = core.createScope().em;
 						cleanup.create(discordModels.member, {
 							authId: hacker.userId,
@@ -436,6 +459,7 @@ for (const target of targets) {
 							0,
 						);
 						expect(await deleted.count(coreModels.hacker)).toBe(0);
+						expect(await deleted.count(coreModels.rsvp)).toBe(0);
 						expect(await deleted.count(teamsModels.team)).toBe(0);
 						expect(await deleted.count(teamsModels.member)).toBe(0);
 						expect(await deleted.count(discordModels.member)).toBe(

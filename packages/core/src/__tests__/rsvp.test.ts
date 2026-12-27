@@ -112,6 +112,27 @@ describe("RSVP", () => {
 		).resolves.toHaveLength(1);
 	});
 
+	it("notifies on a new RSVP after cancellation without duplicating retries", async () => {
+		const hackkit = await createTestHackkit();
+		const actorAuthId = "admin-auth";
+		const authId = "hacker-auth";
+		await seedTestOwner(hackkit, actorAuthId);
+		await setSetting(hackkit, CoreSetting.RsvpOpen, true);
+		await seedApprovedHacker(hackkit, authId);
+		const cancel = () =>
+			hackkit.rsvp.cancel({ actorAuthId, targetAuthId: authId });
+		await expect(cancel()).rejects.toMatchObject({ code: "NOT_FOUND" });
+		await hackkit.rsvp.confirm({ authId });
+		const cancelled = await cancel();
+		expect(await cancel()).toEqual(cancelled);
+		await hackkit.rsvp.confirm({ authId });
+		await hackkit.rsvp.confirm({ authId });
+		const messages = await hackkit.notifications.listIntents({
+			kind: CoreNotificationKind.RsvpConfirmed,
+		});
+		expect(messages).toHaveLength(2);
+	});
+
 	it("lets admins cancel and promote waitlisted RSVPs", async () => {
 		const hackkit = await createTestHackkit();
 		await seedTestOwner(hackkit, "admin-auth");
