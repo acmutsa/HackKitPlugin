@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
 	experimental: {
+		optimizePackageImports: ["@hackkit/ui"],
 		// SQL drivers load native modules and must execute through Node.
 		serverComponentsExternalPackages: [
 			"@mikro-orm/core",
@@ -11,6 +12,7 @@ const nextConfig = {
 			"@mikro-orm/postgresql",
 			"@mikro-orm/migrations",
 			"@a77ay/better-auth-mikro-orm",
+			"jiti",
 		],
 	},
 	// Core also exports synchronous React client helpers used during SSR.

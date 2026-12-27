@@ -19,6 +19,18 @@ for (const template of [
 		logLevel: "silent",
 	});
 	const files = Object.keys(result.metafile.inputs);
+	const emitted = Object.entries(
+		Object.values(result.metafile.outputs)[0].inputs,
+	)
+		.filter(([, input]) => input.bytesInOutput > 0)
+		.map(([file]) => file);
+	assert.deepEqual(
+		emitted.filter((file) =>
+			/\/(?:react-qr-scanner|qrcode\.react|react-hook-form)\//.test(file),
+		),
+		[],
+		"Feature-specific UI dependencies entered the shared provider bundle.",
+	);
 	const forbidden = files.filter((file) => {
 		if (/@mikro-orm|better-auth/.test(file)) return true;
 		// Generic filenames such as api.js also occur in browser libraries.
@@ -40,7 +52,7 @@ for (const template of [
 		JSON.stringify({
 			template,
 			browserBundleBytes: result.outputFiles[0].contents.length,
-			modules: files.length,
+			modules: emitted.length,
 			serverModules: forbidden.length,
 		}),
 	);

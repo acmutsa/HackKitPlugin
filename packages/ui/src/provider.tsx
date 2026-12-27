@@ -55,10 +55,12 @@ function HackKitUIProviderShell({
 	eventPassQrTtlMs,
 	children,
 }: ProviderShellProps) {
+	const value = React.useMemo(
+		() => ({ client, navigation, eventPassQrTtlMs }),
+		[client, navigation, eventPassQrTtlMs],
+	);
 	return (
-		<HackKitUIContext.Provider
-			value={{ client, navigation, eventPassQrTtlMs }}
-		>
+		<HackKitUIContext.Provider value={value}>
 			{children}
 			<Toaster richColors closeButton />
 		</HackKitUIContext.Provider>
