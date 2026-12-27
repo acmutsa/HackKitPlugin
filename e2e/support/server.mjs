@@ -39,6 +39,7 @@ export async function startTemplate(template) {
 				cwd: template.directory,
 				env,
 				timeout: 15000,
+				quiet: true,
 			});
 		const require = createRequire(join(template.directory, "package.json"));
 		server = spawn(
