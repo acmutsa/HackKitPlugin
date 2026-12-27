@@ -79,7 +79,7 @@ export type PublicUserProfile = {
 		| "linkedInUrl"
 		| "personalWebsiteUrl"
 	> | null;
-	role: Role | null;
+	role: Pick<Role, "name"> | null;
 };
 
 export type AdminOverview = {

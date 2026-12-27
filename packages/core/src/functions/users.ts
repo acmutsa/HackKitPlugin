@@ -13,6 +13,9 @@ import {
 	banUserSchema,
 	checkInUserSchema,
 	claimHackTagSchema,
+	hackTagSchema,
+	storedFileReferenceSchema,
+	webUrlSchema,
 	clearCheckInUserSchema,
 	unbanUserSchema,
 	updateUserProfileSchema,
@@ -31,6 +34,11 @@ export type UsersApiContext = Pick<
 	registrationPolicy: CompetitorRegistrationPolicy;
 	groups: { assignNextGroup(authId: AuthId): Promise<unknown> };
 };
+
+// Older records may predate web-only URL validation.
+function publicLink(value?: string | null) {
+	return value ? (webUrlSchema.safeParse(value).data ?? null) : null;
+}
 
 export function createUsersApi(context: UsersApiContext) {
 	const {
@@ -78,6 +86,7 @@ export function createUsersApi(context: UsersApiContext) {
 						user,
 						{
 							...patch,
+							image: patch.image === "" ? null : patch.image,
 							skills: patch.skills?.map((skill) =>
 								skill.toLowerCase(),
 							),
@@ -145,19 +154,53 @@ export function createUsersApi(context: UsersApiContext) {
 		async getPublicProfileByHackTag(
 			hackTag: string,
 		): Promise<PublicUserProfile | null> {
-			const user = await getUserByHackTag(hackTag);
-			if (!user || !user.isProfileSearchable) return null;
-			const [hacker, role] = await Promise.all([
-				em.findOne(coreModels.hacker, { userId: user.id }),
+			const tag = hackTagSchema.safeParse(hackTag);
+			if (!tag.success) return null;
+			const user = await em.findOne(coreModels.user, {
+				hackTag: tag.data,
+				isProfileSearchable: true,
+			});
+			if (!user) return null;
+			const [hacker, role, ban] = await Promise.all([
+				em.findOne(
+					coreModels.hacker,
+					{ userId: user.id },
+					{
+						fields: [
+							"university",
+							"major",
+							"levelOfStudy",
+							"githubUrl",
+							"linkedInUrl",
+							"personalWebsiteUrl",
+						],
+						disableIdentityMap: true,
+					},
+				),
 				user.roleId
-					? em.findOne(coreModels.role, { id: user.roleId })
+					? em.findOne(
+							coreModels.role,
+							{ id: user.roleId },
+							{
+								fields: ["name"],
+								disableIdentityMap: true,
+							},
+						)
 					: null,
+				em.findOne(
+					coreModels.userBan,
+					{ authId: user.id },
+					{ fields: ["authId"], disableIdentityMap: true },
+				),
 			]);
+			if (ban) return null;
 			return {
 				user: {
 					id: user.id,
 					name: user.name,
-					image: user.image,
+					image:
+						storedFileReferenceSchema.safeParse(user.image).data ??
+						null,
 					hackTag: user.hackTag,
 					bio: user.bio,
 					pronouns: user.pronouns,
@@ -169,12 +212,14 @@ export function createUsersApi(context: UsersApiContext) {
 							university: hacker.university,
 							major: hacker.major,
 							levelOfStudy: hacker.levelOfStudy,
-							githubUrl: hacker.githubUrl,
-							linkedInUrl: hacker.linkedInUrl,
-							personalWebsiteUrl: hacker.personalWebsiteUrl,
+							githubUrl: publicLink(hacker.githubUrl),
+							linkedInUrl: publicLink(hacker.linkedInUrl),
+							personalWebsiteUrl: publicLink(
+								hacker.personalWebsiteUrl,
+							),
 						}
 					: null,
-				role: role ? serialize(role) : null,
+				role: role ? { name: role.name } : null,
 			};
 		},
 

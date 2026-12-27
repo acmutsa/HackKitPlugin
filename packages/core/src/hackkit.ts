@@ -58,8 +58,11 @@ export type CreateHackkitOptions<
 	defaultCompetitorRoleId?: string;
 };
 
-const defaultId = () =>
-	globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+const defaultId = () => crypto.randomUUID();
+
+function storedLink(value?: string) {
+	return value === "" ? null : value;
+}
 
 export function createHackkit<
 	const TPlugins extends readonly HackKitPlugin[] = [],
@@ -180,6 +183,11 @@ export function createHackkitFactory<
 						const timestamp = now();
 						const value: Hacker = {
 							...parsed,
+							githubUrl: storedLink(parsed.githubUrl),
+							linkedInUrl: storedLink(parsed.linkedInUrl),
+							personalWebsiteUrl: storedLink(
+								parsed.personalWebsiteUrl,
+							),
 							registeredAt: existing?.registeredAt ?? timestamp,
 							updatedAt: timestamp,
 						};

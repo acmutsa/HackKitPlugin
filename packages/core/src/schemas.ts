@@ -18,20 +18,24 @@ export const hackTagSchema = z
 	.regex(/^[a-zA-Z0-9_-]+$/)
 	.transform((value) => value.toLowerCase());
 
+export const webUrlSchema = z.url({
+	protocol: /^https?$/,
+	error: "Enter an HTTP or HTTPS address.",
+});
+
+/** Existing absolute web URLs and same-site file references (ADR 0011). */
+export const storedFileReferenceSchema = z.union([
+	webUrlSchema,
+	z.string().regex(/^\/(?!\/)[^\s\\]+$/),
+]);
+
+// An empty input clears a field. Omitting it preserves the stored value.
+const profileLink = webUrlSchema.or(z.literal("")).optional();
+
 export const updateUserProfileSchema = z.object({
 	authId: authIdSchema,
 	name: z.string().trim().min(1).max(200).optional(),
-	image: z
-		.union([
-			z.string().url(),
-			z
-				.string()
-				.min(1)
-				.regex(/^\/\S+$/),
-			z.literal(""),
-		])
-		.transform((value) => (value === "" ? undefined : value))
-		.optional(),
+	image: storedFileReferenceSchema.or(z.literal("")).optional(),
 	hackTag: hackTagSchema.optional(),
 	bio: z.string().max(500).optional(),
 	pronouns: z.string().max(40).optional(),
@@ -50,15 +54,6 @@ export const completeUserDataSchema = createCompleteUserDataSchema(
 );
 export type CompleteUserDataInput = z.input<typeof completeUserDataSchema>;
 
-/** App-relative stored file reference or absolute URL (ADR 0011). */
-export const storedFileReferenceSchema = z.union([
-	z.string().url(),
-	z
-		.string()
-		.min(1)
-		.regex(/^\/\S+$/),
-]);
-
 export const registerHackerSchema = z.object({
 	userId: authIdSchema,
 	university: z.string().min(1),
@@ -68,9 +63,9 @@ export const registerHackerSchema = z.object({
 	hackathonsAttended: z.number().int().nonnegative(),
 	softwareExperience: z.string().min(1),
 	heardFrom: z.string().optional(),
-	githubUrl: z.string().url().optional(),
-	linkedInUrl: z.string().url().optional(),
-	personalWebsiteUrl: z.string().url().optional(),
+	githubUrl: profileLink,
+	linkedInUrl: profileLink,
+	personalWebsiteUrl: profileLink,
 	resumeUrl: storedFileReferenceSchema.optional(),
 	group: z.string().optional(),
 });

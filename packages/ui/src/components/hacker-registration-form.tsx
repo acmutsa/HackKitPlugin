@@ -6,7 +6,6 @@ import { registerHackerSchema, type User } from "@hackkit/core/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import type { HackerRegistrationFormValues } from "../types";
 import { cn } from "../lib/cn";
@@ -29,22 +28,10 @@ import {
 	SelectValue,
 } from "./ui/select";
 
-const hackerRegistrationFormSchema = registerHackerSchema
-	.omit({ userId: true, group: true })
-	.extend({
-		githubUrl: z
-			.union([z.string().url(), z.literal("")])
-			.optional()
-			.transform((value) => (value === "" ? undefined : value)),
-		linkedInUrl: z
-			.union([z.string().url(), z.literal("")])
-			.optional()
-			.transform((value) => (value === "" ? undefined : value)),
-		personalWebsiteUrl: z
-			.union([z.string().url(), z.literal("")])
-			.optional()
-			.transform((value) => (value === "" ? undefined : value)),
-	});
+const hackerRegistrationFormSchema = registerHackerSchema.omit({
+	userId: true,
+	group: true,
+});
 
 export type HackerRegistrationFormProps = {
 	currentUser: User;
