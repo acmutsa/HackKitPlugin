@@ -41,3 +41,7 @@ export function getCoreRuntime() {
 
 export const handleHackkitRequest = (request: Request) =>
 	getHost().handler(request);
+
+export function getAuthSession() {
+	return getHost().getSession();
+}

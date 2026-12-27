@@ -5,7 +5,11 @@ import type { LibSqlDriver } from "@mikro-orm/libsql";
 import type { MySqlDriver } from "@mikro-orm/mysql";
 import type { PostgreSqlDriver } from "@mikro-orm/postgresql";
 import { Migrator } from "@mikro-orm/migrations";
-import { createPluginRegistry, type HackKitPlugin } from "../plugins";
+import {
+	createPluginRegistry,
+	type HackKitPlugin,
+	type HackKitRegistry,
+} from "../plugins";
 import { assertAuthEntitySchema, type HackKitAuthOptions } from "./auth";
 
 export type HackKitDriver =
@@ -30,7 +34,16 @@ export type CreateOrmOptionsInput = {
 export function createOrmOptions(
 	options: CreateOrmOptionsInput,
 ): Partial<Options<HackKitDriver>> {
-	const registry = createPluginRegistry(options.plugins, options.entities);
+	return ormOptionsForRegistry(
+		options,
+		createPluginRegistry(options.plugins, options.entities),
+	);
+}
+
+export function ormOptionsForRegistry(
+	options: CreateOrmOptionsInput,
+	registry: HackKitRegistry,
+): Partial<Options<HackKitDriver>> {
 	assertAuthEntitySchema(
 		registry.entities.map((entity) => entity.meta),
 		options.auth,

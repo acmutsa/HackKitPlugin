@@ -77,6 +77,18 @@ export function httpError(error: unknown): Response {
 
 /** One response policy for the whole mounted handler, including router-level 404s. */
 async function finalizeResponse(response: Response): Promise<Response> {
+	// Successful JSON responses are already serialized by the router.
+	if (
+		response.ok &&
+		response.body &&
+		response.headers.get("content-type")?.split(";")[0].trim() ===
+			"application/json"
+	) {
+		return new Response(response.body, {
+			status: response.status,
+			headers: responseHeaders(response.headers),
+		});
+	}
 	const hasBody = response.body !== null;
 	const text = await response.text();
 	if (response.ok) {

@@ -288,6 +288,20 @@ it("publishes the UI operations with authenticated actors, isolated scopes, and 
 		}),
 	);
 	expect(invalidMedia.status).toBe(415);
+	const em = runtimeTest.em;
+	em.create(runtimeTest.models.userBan, {
+		authId: bob.id,
+		bannedByAuthId: alice.id,
+	});
+	await em.flush();
+	for (const path of ["/probe/scope", "/users/update-profile"]) {
+		const response = await send(
+			path,
+			path === "/probe/scope" ? undefined : { name: "Bob" },
+			bob.cookie,
+		);
+		expect(response.status).toBe(403);
+	}
 	await runtime.orm.em
 		.fork()
 		.nativeUpdate(

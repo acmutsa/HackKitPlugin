@@ -29,10 +29,15 @@ export function createHackkitHandler(options: {
 		if (!session.response)
 			throw new HackKitError("UNAUTHORIZED", "Sign in to continue.");
 		const actorAuthId = session.response.user.id;
-		return options.runtime.run(
-			({ hackkit }) => operation({ hackkit, actorAuthId }),
-			actorAuthId,
-		);
+		return options.runtime.run(async ({ hackkit }) => {
+			if (await hackkit.users.getUserBan(actorAuthId)) {
+				throw new HackKitError(
+					"FORBIDDEN",
+					"This account is suspended.",
+				);
+			}
+			return operation({ hackkit, actorAuthId });
+		}, actorAuthId);
 	};
 	const endpoints: Record<string, Endpoint> = {
 		...createCoreEndpoints(
