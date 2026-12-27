@@ -1,9 +1,7 @@
 import { serialize } from "@mikro-orm/core";
-import { withOperationLock } from "./mikro/operation";
 import type { EntityManager } from "@mikro-orm/core";
 import { readUser, requireUserEntity } from "./mikro/user";
 import { createAccessControl } from "./access-control";
-import { HackKitError, parseInput } from "./errors";
 import type { HackkitRuntimeContext } from "./hackkit-context";
 import { coreModels } from "./models";
 import { CorePermission } from "./permissions";
@@ -13,16 +11,8 @@ import {
 	type HackKitPlugin,
 	type PluginApiMap,
 } from "./plugins";
-import { registerHackerSchema } from "./schemas";
-import type {
-	AuthId,
-	Hacker,
-	Role,
-	RoleId,
-	User,
-	UserData,
-	UserId,
-} from "./types";
+import { createRegistrationApi } from "./functions/registration";
+import type { AuthId, Role, RoleId, User } from "./types";
 import { createRolesApi, requireRoleEntity } from "./functions/roles";
 import { createUsersApi } from "./functions/users";
 import { createEventsApi, createEventSchemas } from "./functions/events";
@@ -37,7 +27,6 @@ import {
 import { resolveEventTypes, type EventTypesInput } from "./event-types";
 import { resolveGroups, type GroupsInput } from "./groups";
 import { createLogger, type HackKitLoggerOptions } from "./adapters/logger";
-import { withDomainLog } from "./domain-log";
 import { createNotificationsApi } from "./notifications";
 import { createRsvpApi } from "./functions/rsvp";
 import { createGroupsApi } from "./functions/groups";
@@ -59,10 +48,6 @@ export type CreateHackkitOptions<
 };
 
 const defaultId = () => crypto.randomUUID();
-
-function storedLink(value?: string) {
-	return value === "" ? null : value;
-}
 
 export function createHackkit<
 	const TPlugins extends readonly HackKitPlugin[] = [],
@@ -157,75 +142,6 @@ export function createHackkitFactory<
 		});
 		const groupsApi = createGroupsApi(runtimeContext);
 
-		async function registerHacker(input: unknown): Promise<Hacker> {
-			return withOperationLock(em, "registration", async () => {
-				const parsed = parseInput(registerHackerSchema, input);
-				return withDomainLog(
-					logger,
-					"hackers.register",
-					{ targetAuthId: parsed.userId },
-					async () => {
-						const profile = await requireUserEntity(
-							em,
-							parsed.userId,
-						);
-						const userData = await em.findOne(coreModels.userData, {
-							authId: parsed.userId,
-						});
-						if (!userData)
-							throw new HackKitError(
-								"INVALID_OPERATION",
-								"User Data must be completed before registering as a Hacker.",
-							);
-						const existing = await em.findOne(coreModels.hacker, {
-							userId: parsed.userId,
-						});
-						const timestamp = now();
-						const value: Hacker = {
-							...parsed,
-							githubUrl: storedLink(parsed.githubUrl),
-							linkedInUrl: storedLink(parsed.linkedInUrl),
-							personalWebsiteUrl: storedLink(
-								parsed.personalWebsiteUrl,
-							),
-							registeredAt: existing?.registeredAt ?? timestamp,
-							updatedAt: timestamp,
-						};
-
-						if (existing) {
-							em.assign(existing, value, {
-								ignoreUndefined: true,
-							});
-							await em.flush();
-							return serialize(existing);
-						}
-						const { requireApproval } =
-							await registrationPolicy.assertCanRegisterNewHacker();
-						const hacker = em.create(coreModels.hacker, value);
-						if (defaultCompetitorRoleId) {
-							await getRoleOrThrow(defaultCompetitorRoleId);
-							profile.roleId = defaultCompetitorRoleId;
-						}
-						profile.isApproved = !requireApproval;
-						profile.updatedAt = timestamp;
-						await em.flush();
-						if (
-							profile.isApproved &&
-							!hacker.group &&
-							groups.length
-						) {
-							return (
-								(await groupsApi.assignNextGroup(
-									parsed.userId,
-								)) ?? serialize(hacker)
-							);
-						}
-						return serialize(hacker);
-					},
-				);
-			});
-		}
-
 		const hackkit = {
 			models: coreModels,
 			permissions: CorePermission,
@@ -251,58 +167,12 @@ export function createHackkitFactory<
 			events: createEventsApi(runtimeContext, eventSchemas),
 			admin: createAdminApi(runtimeContext),
 
-			userData: {
-				options: userDataOptions,
-
-				async getUserData(authId: AuthId): Promise<UserData | null> {
-					const record = await em.findOne(coreModels.userData, {
-						authId,
-					});
-					return record ? serialize(record) : null;
-				},
-
-				async completeUserData(input: unknown): Promise<UserData> {
-					const parsed = parseInput(completeUserDataSchema, input);
-					return withOperationLock(
-						em,
-						`user-data:${parsed.authId}`,
-						async () => {
-							await getUserOrThrow(parsed.authId);
-							const existing = await em.findOne(
-								coreModels.userData,
-								{
-									authId: parsed.authId,
-								},
-							);
-							const timestamp = now();
-							const value: UserData = {
-								...parsed,
-								completedAt: existing?.completedAt ?? timestamp,
-								updatedAt: timestamp,
-							};
-							const record = existing
-								? em.assign(existing, value, {
-										ignoreUndefined: true,
-									})
-								: em.create(coreModels.userData, value);
-							await em.flush();
-							return serialize(record);
-						},
-					);
-				},
-			},
-
-			hackers: {
-				registerHacker,
-
-				async getHacker(userId: UserId): Promise<Hacker | null> {
-					const record = await em.findOne(coreModels.hacker, {
-						userId,
-					});
-					return record ? serialize(record) : null;
-				},
-			},
-
+			...createRegistrationApi({
+				...runtimeContext,
+				registrationPolicy,
+				groupsApi,
+				completeUserDataSchema,
+			}),
 			roles: createRolesApi(runtimeContext),
 		};
 

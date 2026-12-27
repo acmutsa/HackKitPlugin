@@ -286,7 +286,7 @@ _Avoid_: **Organiser Approval** queue, **Hackathon Capacity**, automatic accepta
 - **Hackathon Capacity**, not **Group** membership, controls how many **Hackers** may receive **Organiser Approval**.
 - Organizers and judges are **Users** with **Roles**, not **Hackers**, unless they are also competing.
 - A **User** has one **Role** in v1.
-- Completing **Hacker Registration** assigns the hackathon’s default competitor **Role** from `hackkit.config.ts`; auth sign-up do not assign a **Role** by themselves.
+- Completing **Hacker Registration** assigns the default competitor **Role** from `hackkit.config.ts` to a **User** without a role. An explicit role assignment takes precedence. Auth sign-up alone does not assign a role.
 - A **Role** grants zero or more **Permissions**.
 - **Permissions** use namespaced keys so plugins can add capabilities without collisions.
 - **Admin Permission** is represented by `core.admin`.

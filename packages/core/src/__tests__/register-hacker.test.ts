@@ -105,6 +105,27 @@ describe("registerHacker onboarding side effects", () => {
 		);
 	});
 
+	it("keeps an explicitly assigned organizer role when the organizer also competes", async () => {
+		const hackkit = await createTestHackkit({
+			defaultCompetitorRoleId: "core.participant",
+		});
+		await seedTestOwner(hackkit, "admin-auth");
+		await seedParticipantRole(hackkit);
+		await seedUserWithData(hackkit);
+		await hackkit.roles.assignRoleToUser({
+			actorAuthId: "admin-auth",
+			targetAuthId: "hacker-auth",
+			roleId: "core.owner",
+		});
+
+		await registerHacker(hackkit);
+
+		expect(await hackkit.users.getUser("hacker-auth")).toMatchObject({
+			roleId: "core.owner",
+			isApproved: true,
+		});
+	});
+
 	it("persists app-relative stored file references as resumeUrl", async () => {
 		const hackkit = await createTestHackkit({
 			defaultCompetitorRoleId: "core.participant",
