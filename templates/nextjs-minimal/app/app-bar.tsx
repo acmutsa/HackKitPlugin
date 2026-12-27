@@ -53,7 +53,10 @@ export async function AppBar() {
 					/>
 					{brand.shortName}
 				</Link>
-				<EventNavigation links={links} signedIn={!!session} />
+				<EventNavigation
+					links={links}
+					dashboardHref={session ? signedInAction.href : undefined}
+				/>
 				<div className={styles.actions}>
 					{session ? (
 						<>

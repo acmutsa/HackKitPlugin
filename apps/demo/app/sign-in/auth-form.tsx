@@ -15,6 +15,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (isPending) return;
 		setError(null);
 		setIsPending(true);
 
@@ -23,24 +24,29 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 		const password = String(form.get("password") ?? "");
 		const name = String(form.get("name") ?? email);
 
-		const result = isSignUp
-			? await authClient.signUp.email({ email, password, name })
-			: await authClient.signIn.email({ email, password });
+		try {
+			const result = isSignUp
+				? await authClient.signUp.email({ email, password, name })
+				: await authClient.signIn.email({ email, password });
 
-		setIsPending(false);
+			if (result.error) {
+				setError(result.error.message ?? "Authentication failed.");
+				return;
+			}
 
-		if (result.error) {
-			setError(result.error.message ?? "Authentication failed.");
-			return;
+			router.push(isSignUp ? "/register" : "/");
+			router.refresh();
+		} catch {
+			setError("Unable to connect. Check your connection and try again.");
+		} finally {
+			setIsPending(false);
 		}
-
-		router.push(isSignUp ? "/register" : "/");
-		router.refresh();
 	}
 
 	return (
 		<form
 			onSubmit={onSubmit}
+			aria-busy={isPending}
 			className="space-y-4 rounded-lg border bg-background p-6"
 		>
 			{isSignUp ? (
@@ -48,6 +54,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 					<span className="text-sm font-medium">Name</span>
 					<input
 						name="name"
+						autoComplete="name"
 						required
 						className="w-full rounded-md border bg-background px-3 py-2"
 						placeholder="Demo User"
@@ -58,6 +65,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 				<span className="text-sm font-medium">Email</span>
 				<input
 					name="email"
+					autoComplete="email"
 					type="email"
 					required
 					className="w-full rounded-md border bg-background px-3 py-2"
@@ -68,6 +76,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 				<span className="text-sm font-medium">Password</span>
 				<input
 					name="password"
+					autoComplete={
+						isSignUp ? "new-password" : "current-password"
+					}
 					type="password"
 					required
 					minLength={8}
@@ -75,7 +86,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 					placeholder="At least 8 characters"
 				/>
 			</label>
-			{error ? <p className="text-sm text-destructive">{error}</p> : null}
+			{error ? (
+				<p role="alert" className="text-sm text-destructive">
+					{error}
+				</p>
+			) : null}
 			<button
 				type="submit"
 				disabled={isPending}

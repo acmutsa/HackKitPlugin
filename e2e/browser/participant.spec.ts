@@ -82,9 +82,9 @@ test("a seeded owner can open basic administration", async ({
 	await signIn(page, owner);
 	for (const [path, heading] of [
 		["/admin", "Admin Overview"],
-		["/admin/users", "Users"],
 		["/admin/roles", "Roles"],
 		["/admin/settings", "Hackathon Settings"],
+		["/admin/users", "Users"],
 	]) {
 		const response = await page.goto(path);
 		expect(response?.status()).toBe(200);
@@ -92,4 +92,40 @@ test("a seeded owner can open basic administration", async ({
 			page.getByRole("heading", { name: heading, exact: true }),
 		).toBeVisible();
 	}
+
+	const search = page.getByRole("searchbox", { name: "Search users" });
+	await search.fill(owner.email.toUpperCase());
+	await search.press("Enter");
+	await expect(
+		page.getByText("Matching users: 1", { exact: true }),
+	).toBeVisible();
+	await expect(page.getByRole("table")).toContainText(owner.email);
+	await search.fill("no-match-" + owner.email);
+	await search.press("Enter");
+	await expect(page.getByText("No users match your search.")).toBeVisible();
+	await page.getByRole("link", { name: "Clear", exact: true }).click();
+	await expect(search).toHaveValue("");
+	await expect(page.getByRole("table")).toContainText(owner.email);
+});
+
+test("a failed sign-in request can be retried without reloading", async ({
+	app,
+	page,
+	request,
+}) => {
+	const account = await signup(request, app.baseURL);
+	await page.goto("/sign-in");
+	await page.getByLabel("Email", { exact: true }).fill(account.email);
+	await page.getByLabel("Password", { exact: true }).fill(account.password);
+	await page.route("**/api/auth/sign-in/email", (route) => route.abort(), {
+		times: 1,
+	});
+	const submit = page.getByRole("button", { name: "Sign in", exact: true });
+	await submit.click();
+	await expect(
+		page.getByRole("alert").filter({ hasText: /.+/ }),
+	).toBeVisible();
+	await expect(submit).toBeEnabled();
+	await submit.click();
+	await expect(page).toHaveURL(/\/$/);
 });

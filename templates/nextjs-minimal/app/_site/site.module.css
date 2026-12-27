@@ -74,8 +74,15 @@
 	background: #0b2bb7;
 }
 
-.button:active {
-	transform: translateY(2px);
+@media (prefers-reduced-motion: no-preference) {
+	.button:active {
+		transform: translateY(2px);
+	}
+}
+
+.button:disabled {
+	cursor: wait;
+	opacity: 0.7;
 }
 
 .link {
