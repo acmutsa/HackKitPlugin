@@ -2,6 +2,7 @@ import { CorePermission } from "@hackkit/core";
 import {
 	fileType,
 	maximumUploadBytes,
+	parseUploadedFileKey,
 	storedFileReference,
 	type BlobStorageAdapterWithView,
 } from "@hackkit/core/files";
@@ -18,18 +19,11 @@ export type FileStorage = BlobStorageAdapterWithView & {
 };
 
 function parseKey(request: Request) {
-	const key = new URL(request.url).searchParams.get("key");
-	// Two-part keys are read-only references from older starters.
-	const match = key?.match(
-		/^(resumes|profile-photos)\/(?:([a-zA-Z0-9_-]+)\/)?([a-f0-9-]{36}\.[a-z0-9]+)$/i,
-	);
-	if (!key || !match) return;
-	const [, location, owner, fileName] = match;
-	const type = fileType(location, fileName);
-	if (type) return { key, location, owner, type };
+	return parseUploadedFileKey(new URL(request.url).searchParams.get("key"));
 }
 
 class UploadTooLarge extends Error {}
+class EmptyUpload extends Error {}
 
 function limitBytes(body: ReadableStream<Uint8Array>) {
 	let bytes = 0;
@@ -40,6 +34,9 @@ function limitBytes(body: ReadableStream<Uint8Array>) {
 				if (bytes > maximumUploadBytes) throw new UploadTooLarge();
 				controller.enqueue(chunk);
 			},
+			flush() {
+				if (!bytes) throw new EmptyUpload();
+			},
 		}),
 	);
 }
@@ -47,6 +44,8 @@ function limitBytes(body: ReadableStream<Uint8Array>) {
 const unauthorized = () =>
 	Response.json({ error: "Unauthorized" }, { status: 401 });
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
+const invalidSize = () =>
+	Response.json({ error: "Choose a non-empty file." }, { status: 400 });
 const tooLarge = () =>
 	Response.json(
 		{ error: "Files must be 10 MiB or smaller." },
@@ -58,7 +57,9 @@ export function createFileHandlers(options: {
 	getStorage(): FileStorage;
 	getRuntime(): Promise<Pick<HackkitRuntime, "authId" | "hackkit">>;
 }) {
-	async function actor() {
+	async function actor(mutation?: Request) {
+		if (mutation?.headers.get("sec-fetch-site") === "cross-site")
+			return Response.json({ error: "Forbidden" }, { status: 403 });
 		const { authId, hackkit } = await options.getRuntime();
 		if (!authId) return unauthorized();
 		if (await hackkit.users.getUserBan(authId))
@@ -67,8 +68,16 @@ export function createFileHandlers(options: {
 	}
 
 	async function register(request: Request) {
-		const user = await actor();
+		const user = await actor(request);
 		if (user instanceof Response) return user;
+		if (
+			request.headers
+				.get("content-type")
+				?.split(";")[0]
+				.trim()
+				.toLowerCase() !== "application/json"
+		)
+			return Response.json({ error: "Expected JSON." }, { status: 415 });
 		const input: unknown = await request.json().catch(() => null);
 		if (
 			!input ||
@@ -78,9 +87,15 @@ export function createFileHandlers(options: {
 				input.location !== "profile-photos") ||
 			!("fileName" in input) ||
 			typeof input.fileName !== "string" ||
-			input.fileName.length > 255 ||
-			!fileType(input.location, input.fileName)
+			input.fileName.length > 255
 		) {
+			return Response.json(
+				{ error: "Invalid file details." },
+				{ status: 400 },
+			);
+		}
+		const contentType = fileType(input.location, input.fileName);
+		if (!contentType) {
 			return Response.json(
 				{
 					error: "Choose a PDF resume or a PNG, JPEG, GIF or WebP profile photo.",
@@ -93,9 +108,23 @@ export function createFileHandlers(options: {
 				{ error: "Invalid account ID." },
 				{ status: 400 },
 			);
-		const target = await options.getStorage().getUploadTarget({
+		const storage = options.getStorage();
+		const size = "size" in input ? input.size : undefined;
+		// A direct PUT is also checked as it streams. For S3 the size must be signed.
+		if (
+			size !== undefined &&
+			(typeof size !== "number" ||
+				!Number.isSafeInteger(size) ||
+				size < 1)
+		)
+			return invalidSize();
+		if (size === undefined && !storage.writeObject) return invalidSize();
+		if (size !== undefined && size > maximumUploadBytes) return tooLarge();
+		const target = await storage.getUploadTarget({
 			location: `${input.location}/${user.authId}`,
 			fileName: input.fileName,
+			size,
+			contentType,
 		});
 		return Response.json(target, {
 			headers: { "Cache-Control": "private, no-store" },
@@ -103,7 +132,7 @@ export function createFileHandlers(options: {
 	}
 
 	async function upload(request: Request) {
-		const user = await actor();
+		const user = await actor(request);
 		if (user instanceof Response) return user;
 		const file = parseKey(request);
 		if (!file || file.owner !== user.authId)
@@ -133,6 +162,7 @@ export function createFileHandlers(options: {
 					);
 		} catch (error) {
 			if (error instanceof UploadTooLarge) return tooLarge();
+			if (error instanceof EmptyUpload) return invalidSize();
 			throw error;
 		}
 	}

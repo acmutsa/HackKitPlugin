@@ -173,10 +173,12 @@ test("file uploads enforce ownership and keep resumes private", async ({
 		).status(),
 	).toBe(401);
 	for (const location of ["resumes", "profile-photos"]) {
+		const bytes = Buffer.from("E2E file upload");
 		const registration = await request.post("/api/files/register", {
 			headers: { cookie: account.cookie },
 			data: {
 				location,
+				size: bytes.byteLength,
 				fileName: location === "resumes" ? "resume.pdf" : "photo.png",
 			},
 		});
@@ -196,6 +198,12 @@ test("file uploads enforce ownership and keep resumes private", async ({
 			// Validate signed URLs using the fixture credentials, without contacting S3.
 			expect(upload.hostname).toMatch(/(^|\.)example\.invalid$/);
 			expect(upload.searchParams.has("X-Amz-Signature")).toBe(true);
+			expect(
+				upload.searchParams.get("X-Amz-SignedHeaders")?.split(";"),
+			).toEqual(
+				expect.arrayContaining(["content-length", "content-type"]),
+			);
+			expect(upload.searchParams.has("x-amz-checksum-crc32")).toBe(false);
 			const view = await request.get(target.storedFileReference, {
 				headers: { cookie: account.cookie },
 				maxRedirects: 0,
@@ -214,7 +222,6 @@ test("file uploads enforce ownership and keep resumes private", async ({
 			continue;
 		}
 		expect(upload.origin).toBe(app.baseURL);
-		const bytes = Buffer.from("E2E file upload");
 		expect(
 			(
 				await request.put(target.uploadUrl, {

@@ -34,6 +34,7 @@ it("limits the upload stream without relying on Content-Length", async () => {
 	const response = await files.register(
 		new Request("http://localhost/api/files/register", {
 			method: "POST",
+			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				location: "resumes",
 				fileName: "resume.pdf",
@@ -42,6 +43,11 @@ it("limits the upload stream without relying on Content-Length", async () => {
 	);
 	expect(response.status).toBe(200);
 	const { uploadUrl } = await response.json();
+	const empty = new Request(uploadUrl, {
+		method: "PUT",
+		body: new Uint8Array(),
+	});
+	expect((await files.upload(empty)).status).toBe(400);
 	const request = new Request(uploadUrl, {
 		method: "PUT",
 		body: new Uint8Array(maximumUploadBytes + 1),

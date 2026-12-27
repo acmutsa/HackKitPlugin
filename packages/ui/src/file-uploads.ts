@@ -7,13 +7,14 @@ const target = z.object({
 	uploadUrl: z.string(),
 	storedFileReference: z.string(),
 });
+const uploadError = z.object({ error: z.string() });
 
 async function requireSuccess(response: Response, fallback: string) {
 	if (response.ok) return;
-	const detail = await response.json().catch(() => null);
-	throw new Error(
-		typeof detail?.error === "string" ? detail.error : fallback,
+	const detail = uploadError.safeParse(
+		await response.json().catch(() => null),
 	);
+	throw new Error(detail.data?.error ?? fallback);
 }
 
 async function upload(file: File, location: "resumes" | "profile-photos") {
@@ -31,7 +32,11 @@ async function upload(file: File, location: "resumes" | "profile-photos") {
 	const registration = await fetch("/api/files/register", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ location, fileName: file.name }),
+		body: JSON.stringify({
+			location,
+			fileName: file.name,
+			size: file.size,
+		}),
 	});
 	await requireSuccess(
 		registration,

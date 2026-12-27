@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { RequestContext } from "@mikro-orm/core";
 import { z } from "zod";
 import { createTestHackkit } from "../../testing";
+import { createBlobKey, storedFileReference } from "../../adapters/blob";
 import { AuthSession } from "../../mikro/auth-entities";
 import { createHackkitClient } from "../client";
 import { protectHttpHandler } from "../http-server";
@@ -237,15 +238,35 @@ it("publishes the UI operations with authenticated actors, isolated scopes, and 
 		isEmailable: true,
 	});
 	expect(completed.status).toBe(200);
-	const selfAssignment = await send("/hackers/register", {
-		group: "organizers",
+	const registration = {
 		university: "Test U",
 		major: "CS",
 		levelOfStudy: "undergraduate",
 		hackathonsAttended: 0,
 		softwareExperience: "beginner",
+	};
+	const selfAssignment = await send("/hackers/register", {
+		...registration,
+		group: "organizers",
 	});
 	expect(selfAssignment.status).toBe(400);
+	const resume = (location: string) =>
+		storedFileReference(
+			createBlobKey({ location, fileName: "resume.pdf" }),
+		);
+	for (const location of ["resumes", `resumes/${bob.id}`]) {
+		const response = await send("/hackers/register", {
+			...registration,
+			resumeUrl: resume(location),
+		});
+		expect(response.status).toBe(400);
+	}
+	const resumeUrl = resume(`resumes/${alice.id}`);
+	const registered = await send("/hackers/register", {
+		...registration,
+		resumeUrl,
+	});
+	expect(await registered.json()).toMatchObject({ resumeUrl });
 	const empty = await send("/probe/empty");
 	expect(await empty.json()).toBeNull();
 	expect(empty.headers.get("cache-control")).toBe("no-store");

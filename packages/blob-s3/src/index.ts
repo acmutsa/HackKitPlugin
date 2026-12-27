@@ -3,6 +3,7 @@ import {
 	GetObjectCommand,
 	PutObjectCommand,
 	S3Client,
+	S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type {
@@ -32,6 +33,8 @@ export function createS3BlobStorage(
 	const expiresIn = options.presignExpiresInSeconds ?? 3600;
 	const client = new S3Client({
 		region: options.region,
+		// The browser supplies the body later. Never presign a checksum for zero bytes.
+		requestChecksumCalculation: "WHEN_REQUIRED",
 		endpoint: options.endpoint,
 		credentials:
 			options.accessKeyId && options.secretAccessKey
@@ -50,8 +53,10 @@ export function createS3BlobStorage(
 				new PutObjectCommand({
 					Bucket: options.bucket,
 					Key: key,
+					ContentLength: input.size,
+					ContentType: input.contentType,
 				}),
-				{ expiresIn },
+				{ expiresIn, signableHeaders: new Set(["content-type"]) },
 			);
 			return {
 				uploadUrl,
@@ -68,13 +73,17 @@ export function createS3BlobStorage(
 					}),
 				);
 				if (!response.Body) return null;
-				const bytes = await response.Body.transformToByteArray();
 				return {
-					body: bytes,
+					body: response.Body.transformToWebStream(),
 					contentType: response.ContentType,
 				};
-			} catch {
-				return null;
+			} catch (error) {
+				if (
+					error instanceof S3ServiceException &&
+					error.$metadata.httpStatusCode === 404
+				)
+					return null;
+				throw error;
 			}
 		},
 
