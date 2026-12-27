@@ -1,27 +1,44 @@
-# HackKit reference web app
+# HackKit full Next.js template
 
 Next.js app using MikroORM, Core-owned Better Auth, HackKit UI, Teams, Discord verification, and notifications.
 
+Replace [app/icon.svg](app/icon.svg) to change the header logo and browser icon. Set the event and brand names in [lib/public-site-config.ts](lib/public-site-config.ts).
+
 ## Local setup
 
-Use Node.js 22.17 or newer and the repository-pinned pnpm 12.15.0. Run these commands from the repository root:
+Use Node.js 22.17 or newer and pnpm 12.15.0. Run commands from the application directory.
 
-1. Install dependencies with `pnpm install`.
-2. Build workspace packages with `pnpm exec turbo run build --filter=@hackkit/template-nextjs-full^...`.
-3. Sync plugin routes with `pnpm --filter @hackkit/template-nextjs-full sync`.
-4. Configure the database and plugins in `hackkit.config.ts` and the environment files. Use an empty development database.
-5. Generate your initial migration with `pnpm --filter @hackkit/template-nextjs-full db:generate --name initial`.
-6. Review the generated migration and snapshot, then apply with `pnpm --filter @hackkit/template-nextjs-full db:migrate`.
-7. Insert configured roles with `pnpm --filter @hackkit/template-nextjs-full db:seed`.
-8. Commit the migration and snapshot to your application repository, then start Next.js with `pnpm --filter @hackkit/template-nextjs-full dev`.
+If you chose local setup in `hackkit init` or used `--setup-local`, skip to step 3.
 
-The local `.env` starts empty and is ignored by Git. On a fresh checkout, copy [`.env.example`](.env.example) to `.env` to configure this template. The example lists production requirements and comments out optional integrations. An empty `.env` uses local development defaults. Never commit populated environment files.
+1. In a freshly extracted preview or a project created with `--no-install`, run `pnpm install`.
+2. Run `pnpm setup:local`. It creates a private `.env` with a random auth secret or fills in an unchanged copy of `.env.example`. It preserves existing secrets, syncs plugins, generates and applies the initial SQLite migration, seeds roles, and runs `pnpm db:check`. It refuses an existing database or migration history.
+3. Review and commit the migration, snapshot, and lockfiles. Keep `.env` private.
+4. Run `pnpm dev` and open [localhost:3000](http://localhost:3000).
 
-Development defaults use `http://localhost:3000`, SQLite at `templates/nextjs-full/.data/web.db`, and local blob storage. OAuth, email, and Discord providers are optional locally. The runtime does not migrate or seed on startup. Plugin sync only updates routes and `hackkit.lock`.
+Use the manual steps for a project with committed migrations, a custom database, or a different plugin configuration.
 
-After signup, bootstrap an owner explicitly by assigning `core.owner` to that user's `role_id` in `core_user`, selected by `id`. Better Auth's `user.id` is the canonical ID. The runtime does not infer ownership from email.
+## Manual setup
 
-`pnpm --filter @hackkit/template-nextjs-full db:reset` drops registered tables and migration history in the selected local SQLite database, then migrates and seeds. It refuses production and non-SQLite drivers. Never use it for data you need to retain.
+1. Run `pnpm install` if you skipped installation. Keep the generated `.env` private. On a fresh clone, copy [`.env.example`](.env.example) to `.env` and generate a unique auth secret.
+2. Configure [hackkit.config.ts](hackkit.config.ts) and `.env`. Run `pnpm plugin:sync` after plugin changes.
+3. For a new project with an empty database, run `pnpm db:generate --name initial`. Review the migration and snapshot. If the application already has a migration history, use it and skip generation.
+4. Run `pnpm db:migrate`, `pnpm db:seed`, and `pnpm db:check`. Commit the migration, snapshot, and lockfiles.
+5. Run `pnpm dev` and open [localhost:3000](http://localhost:3000).
+
+Development defaults use `http://localhost:3000`, SQLite at `.data/web.db`, and local blob storage. OAuth, email, and Discord providers are optional locally. The runtime does not migrate or seed on startup. Plugin sync only updates routes and `hackkit.lock`.
+
+## Set up the first owner
+
+1. Sign up and complete registration with the intended organizer account.
+2. Open [Settings](http://localhost:3000/settings) and copy the User ID.
+3. In a second terminal in the application directory, run `pnpm setup:owner <user-id>` with that exact ID. Check that your terminal points to the same database as the app.
+4. Open [Admin](http://localhost:3000/admin) to manage users and roles.
+
+The command grants `core.owner` only when no owner exists. Repeating it for the same account is safe. The first signup has no special privileges. There is no public owner setup endpoint.
+
+## Database commands
+
+`pnpm db:reset` drops registered tables and migration history in the selected local SQLite database, then migrates and seeds. It refuses production and non-SQLite drivers. Never use it for data you need to retain.
 
 ## Database selection
 
@@ -44,14 +61,14 @@ The template ships without migration history or schema snapshots. First setup ge
 The selected dialect uses `db/migrations/postgresql`, `db/migrations/mysql`, or `db/migrations/sqlite`. libSQL uses the SQLite dialect directory. `HACKKIT_MIGRATIONS_PATH` optionally overrides the directory, relative to this application or absolute. Maintain the history for the dialect your application uses. If your application supports several dialects, maintain and test each of those histories. After changing entities:
 
 1. Select a disposable development database for the dialect using the variables above.
-2. Run `pnpm --filter @hackkit/template-nextjs-full db:generate --name describe-change`.
+2. Run `pnpm db:generate --name describe-change`.
 3. Review the generated TypeScript migration and snapshot. Generate for other dialects only if your application supports them.
-4. Apply with `pnpm --filter @hackkit/template-nextjs-full db:migrate` and validate against fresh databases.
+4. Apply with `pnpm db:migrate` and validate against fresh databases.
 5. Commit each supported dialect's reviewed migration and snapshot.
 
 Set `enabled: false` on a registered plugin to disable behavior while keeping its schema and data. Removing it can generate table drops. Review data retention before applying them. `db:seed` only inserts missing configured role IDs; it does not update existing roles or assign them to users.
 
-The database commands now use application-owned utility scripts, independently of the CLI. Use `db:status`, `db:check`, staged `db:migrate --to`, `db:rollback`, and `db:generate --blank` for upgrades. See [the migration guide](../../docs/guides/database-migrations.md) for exact commands, data transformations, MySQL recovery, and plugin retention.
+The database commands now use application-owned utility scripts, independently of the CLI. Use `db:status`, `db:check`, staged `db:migrate --to`, `db:rollback`, and `db:generate --blank` for upgrades. See [the migration guide](https://github.com/acmutsa/HackKitPlugin/blob/dev/docs/guides/database-migrations.md) for exact commands, data transformations, MySQL recovery, and plugin retention.
 
 ## Authentication and request scope
 
@@ -68,22 +85,5 @@ Set explicit `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_URL`, and `BETT
 - Optional email through `HACKKIT_EMAIL_PROVIDER=resend` plus `RESEND_API_KEY`, or `smtp` plus SMTP settings.
 
 See [env.ts](env.ts) for exact variable names. Database storage must persist across application restarts. Apply migrations and seed as explicit release steps. Builds must have valid configuration but do not apply schema changes.
-
-## Validation
-
-Integration tests now live in [E2E](../../e2e/README.md). From the repository root, run `corepack pnpm test:e2e:db` for database workflows and the configured driver matrix, `corepack pnpm test:e2e:http` for production HTTP checks, or `corepack pnpm test:e2e:browser` for browser journeys. `corepack pnpm test:e2e` runs all suites. Every run uses disposable storage. CI requires PostgreSQL, MySQL, and HTTP libSQL in addition to SQLite and local libSQL.
-
-Package behavior tests remain beside their packages and run through `corepack pnpm test`. The template's `verify` command syncs plugin files, typechecks, and builds after dependencies and production configuration are ready.
-
-## Distribution
-
-This is a runnable workspace example. Packages remain private and use workspace dependencies. [Standalone distribution and CLI init](../../docs/plans/template-distribution.md) are deferred. The [minimal template](../nextjs-minimal/README.md) provides Core registration and basic administration with SQLite and local uploads.
-
-## Architecture
-
-- [Next integration guide](../../docs/guides/next-integration.md)
-- [MikroORM and Core auth decision](../../docs/adr/0013-mikroorm-and-core-auth.md)
-- [hackkit.config.ts](hackkit.config.ts): plugins, database, auth, settings, and seed roles.
-- [Database migration guide](../../docs/guides/database-migrations.md): initial generation and application-owned history.
 
 The UI provider receives a typed better-call path client created at module scope in `app/providers.tsx`. Plugin components bind their endpoint types using the provider's HTTP settings. `hackkit plugin sync` installs page reexports and updates `hackkit.lock`; it generates no client metadata. The single `/api/hackkit/[...path]` route forwards POST and OPTIONS to the host handler. No app-level action wrappers or action maps are needed.

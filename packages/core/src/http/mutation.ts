@@ -1,5 +1,8 @@
-import { createEndpoint, type Endpoint } from "better-call";
-import { z } from "zod";
+import {
+	createEndpoint,
+	type Endpoint,
+	type StandardSchemaV1,
+} from "better-call";
 import { HackKitError } from "../errors";
 import { toJsonDto } from "./http-contract";
 import type { HackKit } from "../hackkit";
@@ -15,14 +18,14 @@ export type EndpointFactory = (run: RequestRunner) => Record<string, Endpoint>;
 export function createMutationFactory(run: RequestRunner) {
 	return function mutation<
 		const TPath extends string,
-		TSchema extends z.ZodType<unknown>,
+		TSchema extends StandardSchemaV1,
 		TOutput,
 	>(
 		path: TPath,
 		body: TSchema,
 		operation: (
 			scope: AuthenticatedScope,
-			input: z.output<TSchema>,
+			input: StandardSchemaV1.InferOutput<TSchema>,
 		) => Promise<TOutput>,
 	) {
 		return createEndpoint(
@@ -46,14 +49,14 @@ export function createPluginMutationFactory<TApi extends object>(
 	const post = createMutationFactory(run);
 	return function mutation<
 		const TPath extends string,
-		TSchema extends z.ZodType<unknown>,
+		TSchema extends StandardSchemaV1,
 		TOutput,
 	>(
 		path: TPath,
 		body: TSchema,
 		operation: (
 			scope: { api: TApi; actorAuthId: string },
-			input: z.output<TSchema>,
+			input: StandardSchemaV1.InferOutput<TSchema>,
 		) => Promise<TOutput>,
 	) {
 		if (!path.startsWith(`/${plugin.id}/`))

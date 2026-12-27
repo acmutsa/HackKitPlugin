@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { CorePermission } from "@hackkit/core";
 import { getAuthSession } from "@/lib/auth";
@@ -21,8 +22,18 @@ export async function AppBar() {
 
 	return (
 		<header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-			<div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
-				<Link href="/" className="text-sm font-semibold tracking-tight">
+			<div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+				<Link
+					href="/"
+					className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight"
+				>
+					<Image
+						src="/icon.svg"
+						width={24}
+						height={24}
+						alt=""
+						unoptimized
+					/>
 					{publicSiteConfig.brand.shortName}
 				</Link>
 				{session ? (
@@ -47,7 +58,7 @@ export async function AppBar() {
 						/>
 					</nav>
 				) : (
-					<div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+					<div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:gap-3">
 						{publicSiteConfig.nav.public.map((item) => (
 							<Link
 								key={item.href}

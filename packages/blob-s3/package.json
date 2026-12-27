@@ -15,7 +15,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -30,5 +30,15 @@
     "tsup": "^8.5.1"
   },
   "license": "MIT",
-  "private": true
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acmutsa/HackKitPlugin.git",
+    "directory": "packages/blob-s3"
+  },
+  "engines": {
+    "node": ">=22.17.0"
+  }
 }

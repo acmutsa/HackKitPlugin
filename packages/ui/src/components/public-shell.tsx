@@ -119,17 +119,25 @@ export function PublicLandingPage({
 	sections = [],
 	className,
 }: PublicLandingPageProps) {
+	const hasDetails = stats.length > 0 || highlights.length > 0;
+
 	return (
-		<main className={cn("min-h-screen", className)}>
-			<section className="relative overflow-hidden border-b bg-muted/30 px-6 py-24">
+		<main className={className}>
+			<section className="relative overflow-hidden border-b bg-muted/30 py-12 sm:py-16 lg:py-24">
 				<div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-primary/10 to-transparent" />
-				<div className="relative mx-auto grid max-w-6xl gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+				<div
+					className={cn(
+						"relative mx-auto max-w-6xl px-6",
+						hasDetails &&
+							"grid gap-8 sm:gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:items-center",
+					)}
+				>
 					<div className="space-y-8">
 						<div className="space-y-4">
-							<p className="text-sm font-semibold uppercase tracking-[0.3em] text-primary">
+							<p className="text-balance text-xs font-semibold uppercase tracking-[0.18em] text-primary sm:text-sm sm:tracking-[0.3em]">
 								{eyebrow}
 							</p>
-							<h1 className="max-w-4xl text-5xl font-black tracking-tight text-foreground sm:text-6xl lg:text-7xl">
+							<h1 className="max-w-4xl text-balance text-5xl font-black tracking-tight text-foreground sm:text-6xl lg:text-7xl">
 								{title}
 							</h1>
 							<p className="max-w-2xl text-lg leading-8 text-muted-foreground">
@@ -150,43 +158,61 @@ export function PublicLandingPage({
 						</div>
 					</div>
 
-					<div className="rounded-3xl border bg-card p-6 shadow-sm">
-						<div className="grid gap-4 sm:grid-cols-2">
-							{stats.map((stat) => (
+					{hasDetails ? (
+						<div className="space-y-6 rounded-3xl border bg-card p-4 shadow-sm sm:p-6">
+							{stats.length > 0 ? (
 								<div
-									key={stat.label}
-									className="rounded-2xl bg-muted/50 p-4"
+									className={cn(
+										"grid gap-4",
+										stats.length > 1 &&
+											"min-[380px]:grid-cols-2",
+									)}
 								>
-									<p className="text-3xl font-black">
-										{stat.value}
-									</p>
-									<p className="text-sm text-muted-foreground">
-										{stat.label}
-									</p>
+									{stats.map((stat) => (
+										<div
+											key={stat.label}
+											className="rounded-2xl bg-muted/50 p-4"
+										>
+											<p className="text-3xl font-black">
+												{stat.value}
+											</p>
+											<p className="text-sm text-muted-foreground">
+												{stat.label}
+											</p>
+										</div>
+									))}
 								</div>
-							))}
-						</div>
-						<div className="mt-6 space-y-3">
-							{highlights.map((item) => (
-								<div
-									key={item.title}
-									className="rounded-2xl border bg-background p-4"
-								>
-									<h2 className="font-semibold">
-										{item.title}
-									</h2>
-									<p className="mt-1 text-sm text-muted-foreground">
-										{item.description}
-									</p>
+							) : null}
+							{highlights.length > 0 ? (
+								<div className="space-y-3">
+									{highlights.map((item) => (
+										<div
+											key={item.title}
+											className="rounded-2xl border bg-background p-4"
+										>
+											<h2 className="font-semibold">
+												{item.title}
+											</h2>
+											<p className="mt-1 text-sm text-muted-foreground">
+												{item.description}
+											</p>
+										</div>
+									))}
 								</div>
-							))}
+							) : null}
 						</div>
-					</div>
+					) : null}
 				</div>
 			</section>
 
 			{sections.length > 0 ? (
-				<section className="mx-auto grid max-w-6xl gap-4 px-6 py-16 md:grid-cols-3">
+				<section
+					className={cn(
+						"mx-auto grid max-w-6xl gap-4 px-6 py-10 sm:py-16",
+						sections.length === 2 && "md:grid-cols-2",
+						sections.length >= 3 && "md:grid-cols-3",
+					)}
+				>
 					{sections.map((section) => (
 						<article
 							key={section.title}

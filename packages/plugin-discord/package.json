@@ -27,11 +27,13 @@
   },
   "files": [
     "dist",
+    "app",
     "src",
-    "app"
+    "!src/**/__tests__/**",
+    "!src/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup --clean",
     "dev": "tsup --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -41,7 +43,7 @@
     "@hackkit/next": "workspace:*",
     "@hackkit/ui": "workspace:*",
     "sonner": "^1.5.0",
-    "zod": "^3.25.67",
+    "zod": "^4.6.7",
     "@mikro-orm/core": "7.2.1",
     "better-call": "1.4.0"
   },
@@ -58,5 +60,15 @@
     "tsup": "^8.5.1"
   },
   "license": "MIT",
-  "private": true
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acmutsa/HackKitPlugin.git",
+    "directory": "packages/plugin-discord"
+  },
+  "engines": {
+    "node": ">=22.17.0"
+  }
 }

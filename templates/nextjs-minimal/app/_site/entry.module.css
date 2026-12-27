@@ -1,0 +1,136 @@
+.columns {
+	display: grid;
+	grid-template-columns: 40% minmax(0, 1fr);
+	align-items: start;
+	gap: 10%;
+	max-width: 70rem;
+	padding-block: clamp(3rem, 6vw, 6rem);
+	min-height: calc(100svh - 10rem);
+}
+
+.intro p {
+	margin-block: 1.2em 0.5em;
+}
+
+.intro img {
+	margin-top: 1.4em;
+	width: min(75%, 17rem);
+}
+
+.intro .sample {
+	font-size: 0.9em;
+}
+
+.sample strong {
+	display: block;
+}
+
+.form {
+	display: grid;
+	gap: 1.1em;
+	align-self: center;
+	width: min(100%, 30rem);
+	font-size: clamp(1.125rem, 1.45vw, 1.4rem);
+	font-weight: 800;
+}
+
+.form input {
+	margin-top: 0.38em;
+	padding: 0.6em 0.75em;
+	width: 100%;
+	background: white;
+	border: 2px solid var(--ink);
+	border-radius: 0.4em;
+	font-weight: 500;
+}
+
+.form input:focus-visible {
+	outline-color: var(--blue);
+	outline-offset: 2px;
+}
+
+.form button:disabled {
+	cursor: progress;
+	opacity: 0.75;
+}
+
+.form a {
+	font-size: 0.9em;
+	justify-self: center;
+}
+
+.form a:hover,
+.topics a:hover,
+.intro a:hover {
+	color: var(--blue);
+}
+
+.hint {
+	font-size: 0.82em;
+	font-weight: 550;
+	margin-top: -0.9em;
+}
+
+.topics section {
+	border-top: 2px solid var(--ink);
+	padding-block: 1em 1.4em;
+}
+
+.topics section:target h2 {
+	width: fit-content;
+	background: linear-gradient(
+		transparent 64%,
+		var(--yellow) 64% 90%,
+		transparent 90%
+	);
+}
+
+.topics h2 {
+	font-size: 1.6em;
+	font-weight: 950;
+	letter-spacing: -0.04em;
+}
+
+.shortcuts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1em;
+}
+
+.topics a {
+	font-size: 0.9em;
+	margin-top: 0.55em;
+}
+
+@media (max-width: 48rem) {
+	.columns {
+		grid-template-columns: 1fr;
+		gap: 2rem;
+		max-width: 32rem;
+		min-height: auto;
+		padding-block: 2.25rem 3.5rem;
+	}
+
+	.intro {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 27%;
+		column-gap: 0.75rem;
+		align-items: center;
+	}
+
+	.intro p {
+		margin-block: 0.75em 0;
+	}
+
+	.intro a {
+		justify-self: start;
+		max-width: 100%;
+	}
+
+	.intro img {
+		width: 100%;
+		margin: 0;
+		grid-column: 2;
+		grid-row: 1/3;
+	}
+}

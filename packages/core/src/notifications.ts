@@ -75,7 +75,7 @@ export type QueueNotificationIntentInput<
 const queueNotificationIntentSchema = z.object({
 	kind: notificationKindSchema,
 	recipientAuthId: z.string().min(1).optional(),
-	payload: z.record(z.unknown()).default({}),
+	payload: z.record(z.string(), z.unknown()).default({}),
 	idempotencyKey: z.string().min(1).optional(),
 });
 
@@ -104,7 +104,7 @@ const recordDeliveryAttemptSchema = z.object({
 	recipient: z.string().min(1).optional(),
 	externalId: z.string().min(1).optional(),
 	error: z.string().min(1).optional(),
-	metadata: z.record(z.unknown()).default({}),
+	metadata: z.record(z.string(), z.unknown()).default({}),
 });
 
 export type NotificationDeliveryResult = {

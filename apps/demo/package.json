@@ -49,7 +49,7 @@
     "@mikro-orm/sql": "7.2.1",
     "@libsql/kysely-libsql": "0.4.1",
     "kysely": "0.29.6",
-    "zod": "^3.25.67"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.18.6",

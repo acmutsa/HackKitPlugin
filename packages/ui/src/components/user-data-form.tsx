@@ -67,14 +67,14 @@ const emptyDefaults: UserDataFormValues = {
 };
 
 function createUserDataFormSchema(options: UserDataOptions) {
-	return createCompleteUserDataSchema(options)
-		.omit({ authId: true })
-		.extend({
-			countryOfResidence: z.preprocess(
-				(value) => (value === "" ? undefined : value),
-				createCompleteUserDataSchema(options).shape.countryOfResidence,
-			),
-		});
+	const schema = createCompleteUserDataSchema(options);
+	return schema.omit({ authId: true }).extend({
+		dietaryRestrictions: schema.shape.dietaryRestrictions.removeDefault(),
+		countryOfResidence: z.preprocess(
+			(value: string | undefined) => (value === "" ? undefined : value),
+			schema.shape.countryOfResidence,
+		),
+	});
 }
 
 function FieldError({ message }: { message?: string }) {

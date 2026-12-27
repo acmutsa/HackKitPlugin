@@ -1,6 +1,7 @@
 import type * as React from "react";
 import type { Metadata } from "next";
-import { PublicSiteFooter } from "@hackkit/ui";
+import localFont from "next/font/local";
+import Link from "next/link";
 import {
 	getPublicThemeStyle,
 	publicSiteConfig,
@@ -8,10 +9,18 @@ import {
 import "./globals.css";
 import { AppBar } from "./app-bar";
 import { Providers } from "./providers";
+import styles from "./_site/site.module.css";
 
+const dmSans = localFont({
+	src: "./_assets/dm-sans.woff2",
+	weight: "100 1000",
+	display: "swap",
+});
+
+const { event, footer } = publicSiteConfig;
 export const metadata: Metadata = {
-	title: publicSiteConfig.brand.name,
-	description: publicSiteConfig.brand.description,
+	title: { default: event.name, template: `%s · ${event.name}` },
+	description: `${event.name} · ${event.dates} · ${event.location}`,
 };
 
 export default function RootLayout({
@@ -21,16 +30,22 @@ export default function RootLayout({
 }) {
 	return (
 		<html lang="en">
-			<body style={getPublicThemeStyle()}>
+			<body style={getPublicThemeStyle()} className={dmSans.className}>
 				<Providers>
 					<AppBar />
 					{children}
-					<PublicSiteFooter
-						brandName={publicSiteConfig.brand.name}
-						description={publicSiteConfig.brand.description}
-						linkGroups={publicSiteConfig.footer.linkGroups}
-						copyright={`${publicSiteConfig.event.name} · ${publicSiteConfig.event.dates} · ${publicSiteConfig.event.location}`}
-					/>
+					<footer className={styles.footer}>
+						<div className={`${styles.wrap} ${styles.resources}`}>
+							<p>{footer.notice}</p>
+							<nav aria-label="Resources">
+								{footer.links.map((link) => (
+									<Link key={link.href} href={link.href}>
+										{link.label}
+									</Link>
+								))}
+							</nav>
+						</div>
+					</footer>
 				</Providers>
 			</body>
 		</html>

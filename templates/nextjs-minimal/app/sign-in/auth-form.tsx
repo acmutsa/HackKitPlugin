@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import site from "../_site/site.module.css";
+import styles from "../_site/entry.module.css";
 
 type AuthMode = "sign-in" | "sign-up";
 
@@ -39,48 +41,46 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 	}
 
 	return (
-		<form
-			onSubmit={onSubmit}
-			className="space-y-4 rounded-lg border bg-background p-6"
-		>
+		<form onSubmit={onSubmit} className={styles.form}>
 			{isSignUp ? (
-				<label className="block space-y-2">
-					<span className="text-sm font-medium">Name</span>
-					<input
-						name="name"
-						required
-						className="w-full rounded-md border bg-background px-3 py-2"
-						placeholder="Demo User"
-					/>
+				<label>
+					Name
+					<input name="name" required autoComplete="name" />
 				</label>
 			) : null}
-			<label className="block space-y-2">
-				<span className="text-sm font-medium">Email</span>
+			<label>
+				Email
 				<input
 					name="email"
 					type="email"
 					required
-					className="w-full rounded-md border bg-background px-3 py-2"
-					placeholder="demo@hackkit.dev"
+					autoComplete="email"
 				/>
 			</label>
-			<label className="block space-y-2">
-				<span className="text-sm font-medium">Password</span>
+			<label>
+				Password
 				<input
 					name="password"
 					type="password"
 					required
 					minLength={8}
-					className="w-full rounded-md border bg-background px-3 py-2"
-					placeholder="At least 8 characters"
+					autoComplete={
+						isSignUp ? "new-password" : "current-password"
+					}
+					aria-describedby={isSignUp ? "password-hint" : undefined}
 				/>
 			</label>
-			{error ? <p className="text-sm text-destructive">{error}</p> : null}
-			<button
-				type="submit"
-				disabled={isPending}
-				className="w-full rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-60"
-			>
+			{isSignUp && (
+				<p id="password-hint" className={styles.hint}>
+					Use at least 8 characters.
+				</p>
+			)}
+			{error && (
+				<p role="alert" className="text-base text-red-800">
+					{error}
+				</p>
+			)}
+			<button type="submit" disabled={isPending} className={site.button}>
 				{isPending
 					? "Working..."
 					: isSignUp
@@ -89,7 +89,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 			</button>
 			<Link
 				href={isSignUp ? "/sign-in" : "/sign-up"}
-				className="block w-full text-center text-sm text-muted-foreground underline"
+				className={site.link}
 			>
 				{isSignUp
 					? "Have an account? Sign in"
