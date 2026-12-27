@@ -82,12 +82,15 @@ export function createEventsApi(
 
 		async getEvent(input: unknown): Promise<Event | null> {
 			const parsed = parseInput(getEventSchema, input);
-			const event = await getEventOrThrow(parsed.eventId);
-			const includeHidden = await canViewHiddenEvents(
-				context,
-				parsed.actorAuthId,
-			);
-			if (event.hidden && !includeHidden) return null;
+			const event = await em.findOne(coreModels.event, {
+				id: parsed.eventId,
+			});
+			if (!event) return null;
+			if (
+				event.hidden &&
+				!(await canViewHiddenEvents(context, parsed.actorAuthId))
+			)
+				return null;
 			return serialize(event);
 		},
 

@@ -95,6 +95,8 @@ it("validates partial event edits against stored times and permits clearing the 
 		endTime: new Date("2026-05-24T14:00:00Z"),
 	});
 	expect(await kit.events.listEvents()).toEqual([]);
+	expect(await kit.events.getEvent({ eventId: "missing" })).toBeNull();
+	expect(await kit.events.getEvent({ eventId: event.id })).toBeNull();
 	expect(await kit.events.listEvents({ actorAuthId })).toHaveLength(1);
 	const edit = { actorAuthId, eventId: event.id };
 	for (const patch of [
