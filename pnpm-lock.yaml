@@ -684,6 +684,9 @@ importers:
       '@hackkit/core':
         specifier: workspace:*
         version: link:../core
+      nodemailer:
+        specifier: 11.2.1
+        version: 11.2.1
     devDependencies:
       '@types/node':
         specifier: 22.18.6
@@ -5315,6 +5318,10 @@ packages:
   node-releases@2.0.60:
     resolution: {integrity: sha512-OmO8+GM1JUZqXET720VrJCwkjUCXmCMQm0Z3UDDRbfNLHS4NEAvY60j5jiFv0tkKw2PNNlqOLhahVmwJIOLDIQ==}
     engines: {node: '>=18'}
+
+  nodemailer@11.2.1:
+    resolution: {integrity: sha512-bjW3l134tbQcvQ0Bdg82Mk7j3iFabm1RIG4TMlL4E/T8cdytAixG5g4z4CnnXaBmqQinqGIVOV5me/md0Hm8Jw==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -10706,6 +10713,8 @@ snapshots:
       whatwg-url: 5.0.0
 
   node-releases@2.0.60: {}
+
+  nodemailer@11.2.1: {}
 
   normalize-path@3.0.0: {}
 

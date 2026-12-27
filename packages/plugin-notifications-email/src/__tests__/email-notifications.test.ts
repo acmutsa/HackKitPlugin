@@ -34,7 +34,7 @@ describe("email notifications plugin", () => {
 		await createTestUser(hackkit, {
 			authId: "hacker-auth",
 			email: "hacker@example.com",
-			name: "Hack Er",
+			name: 'Doe, Sam "Sammy"',
 		});
 		const intent = await hackkit.notifications.queueIntent({
 			kind: CoreNotificationKind.UserApproved,
@@ -47,7 +47,7 @@ describe("email notifications plugin", () => {
 		expect(result.intentsProcessed).toBe(1);
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).toMatchObject({
-			to: "Hack Er <hacker@example.com>",
+			to: '"Doe, Sam \\"Sammy\\"" <hacker@example.com>',
 			subject: "You're approved for HackKit Test",
 		});
 		await expect(
