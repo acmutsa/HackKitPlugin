@@ -1,171 +1,108 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { execSync } from "node:child_process";
+import { join, resolve } from "node:path";
 import type { HackkitConfig } from "./config";
+import { loadConfig } from "./cli-config";
 import { createConfigLogger } from "./logger";
-import { PLUGIN_PACKAGE_BY_ID, loadPluginFactory } from "./plugin-manifest";
+import { pluginManifest } from "./plugin-manifest";
 import { runPluginSync } from "./plugin-sync";
+import { runPnpm } from "./setup-local";
 
 export type PluginCommandContext = {
 	projectRoot: string;
 	config: HackkitConfig;
+	configFile?: string;
 };
 
-function readJson(path: string): Record<string, unknown> {
-	return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-}
-
-function writeJson(path: string, value: Record<string, unknown>): void {
-	writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-}
-
-function ensurePluginInConfig(
-	configPath: string,
-	pluginId: string,
-	packageName: string,
-	importName: string,
-): void {
-	let source = readFileSync(configPath, "utf8");
-	if (source.includes(`${importName}()`)) return;
-
-	if (!source.includes(`from "${packageName}"`)) {
-		const withImport = source.replace(
-			/(import[^\n]+\n)/,
-			`import { ${importName} } from "${packageName}";\n$1`,
-		);
-		source =
-			withImport === source
-				? `import { ${importName} } from "${packageName}";\n${source}`
-				: withImport;
-	}
-
-	source = source.replace(/plugins:\s*\[\s*\]/, `plugins: [${importName}()]`);
-	source = source.replace(
-		/plugins:\s*\[([^\]]*)\]/,
-		(match, current: string) => {
-			if (current.includes(`${importName}()`)) return match;
-			const trimmed = current.trim();
-			const next = trimmed
-				? `${trimmed}, ${importName}()`
-				: `${importName}()`;
-			return `plugins: [${next}]`;
-		},
-	);
-
-	writeFileSync(configPath, source, "utf8");
-}
-
-function removePluginFromConfig(
-	configPath: string,
-	importName: string,
-	packageName: string,
-): void {
-	let source = readFileSync(configPath, "utf8");
-	source = source.replace(new RegExp(`${importName}\\(\\),\\s*`, "g"), "");
-	source = source.replace(new RegExp(`,\\s*${importName}\\(\\)`, "g"), "");
-	source = source.replace(new RegExp(`${importName}\\(\\)`, "g"), "");
-	source = source.replace(
-		new RegExp(`plugins:\\s*\\[\\s*\\]`),
-		"plugins: []",
-	);
-	source = source.replace(
-		new RegExp(
-			`import \\{ ${importName} \\} from "${packageName}";\\n`,
-			"g",
-		),
-		"",
-	);
-	writeFileSync(configPath, source, "utf8");
-}
-
-export async function runPluginAdd(
+async function updatePlugin(
 	context: PluginCommandContext,
 	pluginId: string,
-): Promise<void> {
-	const manifest = PLUGIN_PACKAGE_BY_ID[pluginId];
-	if (!manifest) {
+	action: "add" | "remove",
+) {
+	const { projectRoot, config, configFile = "hackkit.config.ts" } = context;
+	const manifest = pluginManifest(pluginId);
+	const { packageName, importName } = manifest;
+	const enabled =
+		config.plugins?.some((plugin) => plugin.id === pluginId) ?? false;
+	if (enabled === (action === "add")) {
+		return runPluginSyncAll(context);
+	}
+	if (action === "add" && pluginId !== "teams") {
 		throw new Error(
-			`Unknown plugin '${pluginId}'. Known plugins: ${Object.keys(PLUGIN_PACKAGE_BY_ID).join(", ")}`,
+			`${importName} requires options. Install ${packageName}, add ${importName}(options) to plugins in ${configFile}, then run hackkit plugin sync.`,
 		);
 	}
 
-	const packageJsonPath = join(context.projectRoot, "package.json");
-	const packageJson = readJson(packageJsonPath);
-	const dependencies =
-		(packageJson.dependencies as Record<string, string> | undefined) ?? {};
-	if (!dependencies[manifest.packageName]) {
+	const configPath = resolve(projectRoot, configFile);
+	const source = readFileSync(configPath, "utf8");
+	const { editPluginConfig } = await import("./plugin-config");
+	const next = editPluginConfig(source, manifest, action);
+	const packagePath = join(projectRoot, "package.json");
+	const originalPackage = readFileSync(packagePath, "utf8");
+	const pkg: { dependencies?: Record<string, string> } =
+		JSON.parse(originalPackage);
+	const dependencies = pkg.dependencies ?? {};
+	const install = action === "add" && !dependencies[packageName];
+	const keepPackage = next.includes(packageName);
+	const uninstall =
+		action === "remove" && dependencies[packageName] && !keepPackage;
+	const logger = createConfigLogger(config);
+	if (install) {
 		const version = dependencies["@hackkit/core"];
 		if (!version)
 			throw new Error("Add @hackkit/core before installing plugins.");
-		dependencies[manifest.packageName] = version;
-		packageJson.dependencies = dependencies;
-		writeJson(packageJsonPath, packageJson);
-		execSync("pnpm install", {
-			cwd: context.projectRoot,
-			stdio: "inherit",
-		});
+		dependencies[packageName] = version;
+	} else if (uninstall) {
+		delete dependencies[packageName];
 	}
 
-	const configPath = join(context.projectRoot, "hackkit.config.ts");
-	ensurePluginInConfig(
-		configPath,
-		pluginId,
-		manifest.packageName,
-		manifest.importName,
-	);
+	try {
+		if (install || uninstall) {
+			writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + "\n");
+			if (install) runPnpm(projectRoot, ["install"]);
+		}
+		writeFileSync(configPath, next);
+		const updated = await loadConfig(configFile, { cwd: projectRoot });
+		if (
+			updated.plugins.some((plugin) => plugin.id === pluginId) !==
+			(action === "add")
+		) {
+			throw new Error(
+				`Could not ${action} '${pluginId}'. Update ${configFile} manually.`,
+			);
+		}
+		await runPluginSyncAll({ ...context, config: updated });
+	} catch (error) {
+		writeFileSync(configPath, source);
+		if (install || uninstall) writeFileSync(packagePath, originalPackage);
+		throw error;
+	}
 
-	const { loadConfig } = await import("./cli-config");
-	const refreshedConfig = await loadConfig("hackkit.config.ts", {
-		cwd: context.projectRoot,
-	});
-	await runPluginSyncAll({
-		projectRoot: context.projectRoot,
-		config: refreshedConfig,
-	});
-	createConfigLogger(context.config).log(
+	if (uninstall)
+		logger.log(
+			"info",
+			"Run pnpm install to refresh the dependency lockfile.",
+		);
+	if (action === "remove" && keepPackage) {
+		logger.log(
+			"info",
+			`Kept ${packageName} because ${configFile} still references it.`,
+		);
+	}
+	logger.log(
 		"info",
 		"Plugin configuration updated. Generate and review a database migration with hackkit db generate.",
 	);
 }
 
-export async function runPluginRemove(
+export function runPluginAdd(context: PluginCommandContext, pluginId: string) {
+	return updatePlugin(context, pluginId, "add");
+}
+
+export function runPluginRemove(
 	context: PluginCommandContext,
 	pluginId: string,
-): Promise<void> {
-	const manifest = PLUGIN_PACKAGE_BY_ID[pluginId];
-	if (!manifest) {
-		throw new Error(`Unknown plugin '${pluginId}'.`);
-	}
-
-	const configPath = join(context.projectRoot, "hackkit.config.ts");
-	removePluginFromConfig(
-		configPath,
-		manifest.importName,
-		manifest.packageName,
-	);
-
-	const packageJsonPath = join(context.projectRoot, "package.json");
-	const packageJson = readJson(packageJsonPath);
-	const dependencies =
-		(packageJson.dependencies as Record<string, string> | undefined) ?? {};
-	delete dependencies[manifest.packageName];
-	packageJson.dependencies = dependencies;
-	writeJson(packageJsonPath, packageJson);
-
-	const nextConfig = {
-		...context.config,
-		plugins: (context.config.plugins ?? []).filter(
-			(plugin) => plugin.id !== pluginId,
-		),
-	};
-	await runPluginSync({
-		projectRoot: context.projectRoot,
-		plugins: nextConfig.plugins ?? [],
-	});
-	createConfigLogger(context.config).log(
-		"info",
-		"Plugin configuration updated. Generate and review a database migration with hackkit db generate.",
-	);
+) {
+	return updatePlugin(context, pluginId, "remove");
 }
 
 export async function runPluginSyncAll(
@@ -178,6 +115,6 @@ export async function runPluginSyncAll(
 	});
 	logger.log(
 		"info",
-		`HackKit plugin sync completed (${result.routesWritten} routes, ${result.stubsRemoved} removed).`,
+		`HackKit plugin sync completed (${result.routesWritten} written, ${result.stubsRemoved} removed).`,
 	);
 }

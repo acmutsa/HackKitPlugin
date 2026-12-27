@@ -129,8 +129,9 @@ async function archive(template) {
 	await mkdir(vendor);
 	const overrides = ["overrides:"];
 	const manifest = await readJson(join(app, "package.json"));
-	for (const [pkg, file] of tarballs) {
+	for (const pkg of packages) {
 		if (!manifest.dependencies[pkg]) continue;
+		const file = tarballs.get(pkg);
 		await writeFile(join(vendor, file), registry.get(file));
 		overrides.push('  "' + pkg + '": "file:vendor/' + file + '"');
 	}
@@ -243,6 +244,31 @@ async function verify(template) {
 		styles.some((sheet) => sheet.includes(".ring-offset-background")),
 		"Tailwind missed the packaged UI",
 	);
+	// Exercise the installed editor against real starter imports and nested options.
+	if (template.id === "minimal") {
+		await run(app, cli, ["plugin", "add", "teams"]);
+		assert.deepEqual(
+			(await readJson(join(app, "hackkit.lock"))).plugins.map(
+				(plugin) => plugin.id,
+			),
+			["teams"],
+		);
+		await run(app, "pnpm", ["typecheck"]);
+		await run(app, cli, ["plugin", "remove", "teams"]);
+		assert.equal(
+			(await readJson(join(app, "hackkit.lock"))).plugins.length,
+			0,
+		);
+	} else {
+		await run(app, cli, ["plugin", "remove", "discord"]);
+		assert.deepEqual(
+			(await readJson(join(app, "hackkit.lock"))).plugins.map(
+				(plugin) => plugin.id,
+			),
+			["teams", "notificationsEmail"],
+		);
+		await run(app, "pnpm", ["typecheck"]);
+	}
 	console.log(template.id + " passed");
 }
 try {
@@ -251,7 +277,12 @@ try {
 	);
 	const url = "http://127.0.0.1:" + server.address().port + "/";
 	await writeFile(config, "@hackkit:registry=" + url + "\n");
-	for (const name of packages) await pack(name, url);
+	// Pack in small batches to bound the number of pnpm subprocesses.
+	for (let index = 0; index < packages.length; index += 3) {
+		await Promise.all(
+			packages.slice(index, index + 3).map((name) => pack(name, url)),
+		);
+	}
 	await mkdir(runner);
 	await writeFile(
 		join(runner, "package.json"),

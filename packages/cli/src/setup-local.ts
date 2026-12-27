@@ -4,6 +4,7 @@ import { chmod, lstat, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse } from "dotenv";
 import { loadConfig } from "./cli-config";
+import { createConfigLogger } from "./logger";
 
 const database = ".data/web.db";
 const migrations = "db/migrations/sqlite";
@@ -56,24 +57,27 @@ export async function prepareEnv(directory: string) {
 	);
 }
 
-export function runPnpm(cwd: string, ...args: string[]) {
-	const db = args[0].startsWith("db:");
-	if (db) console.log("Running pnpm " + args.join(" "));
+export function runPnpm(cwd: string, args: string[], local = false) {
 	const result = spawnSync("pnpm", args, {
 		cwd,
-		// The starter must never apply migrations to an inherited database.
-		env: {
-			...process.env,
-			NODE_ENV: "development",
-			DATABASE_URL: "file:" + database,
-			HACKKIT_DATABASE_DIALECT: "sqlite",
-			HACKKIT_MIGRATIONS_PATH: migrations,
-		},
-		stdio: db ? ["ignore", "ignore", "inherit"] : "inherit",
+		// Only explicit local setup forces a fresh SQLite database.
+		env: local
+			? {
+					...process.env,
+					NODE_ENV: "development",
+					DATABASE_URL: "file:" + database,
+					HACKKIT_DATABASE_DIALECT: "sqlite",
+					HACKKIT_MIGRATIONS_PATH: migrations,
+				}
+			: process.env,
+		stdio: "inherit",
 		shell: process.platform === "win32",
 	});
 	if (result.status !== 0) {
-		const detail = result.error?.message ?? `exit code ${result.status}`;
+		const detail =
+			result.error?.message ??
+			result.signal ??
+			`exit code ${result.status}`;
 		throw new Error(
 			`pnpm ${args.join(" ")} failed (${detail}). Your project remains in ${cwd}. See README.md to resume setup.`,
 		);
@@ -110,12 +114,19 @@ export async function setupLocal() {
 		);
 
 	await prepareEnv(cwd);
-	runPnpm(cwd, "plugin:sync");
-	runPnpm(cwd, "db:generate", "--name", "initial");
-	runPnpm(cwd, "db:migrate");
-	runPnpm(cwd, "db:seed");
-	runPnpm(cwd, "db:check");
-	console.log(
+	const logger = createConfigLogger(config);
+	for (const args of [
+		["plugin:sync"],
+		["db:generate", "--name", "initial"],
+		["db:migrate"],
+		["db:seed"],
+		["db:check"],
+	]) {
+		logger.log("info", "Running pnpm " + args.join(" "));
+		runPnpm(cwd, args, true);
+	}
+	logger.log(
+		"info",
 		"Local SQLite is ready. Review and commit the migration, snapshot and lockfiles.",
 	);
 }

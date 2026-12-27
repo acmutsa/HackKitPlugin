@@ -14,7 +14,13 @@ const nextConfig = {
 		],
 	},
 	// Core also exports synchronous React client helpers used during SSR.
-	transpilePackages: ["@hackkit/core", "@hackkit/ui", "@hackkit/next"],
+	transpilePackages: [
+		"@hackkit/core",
+		"@hackkit/ui",
+		"@hackkit/next",
+		"@hackkit/plugin-teams",
+		"@hackkit/plugin-discord",
+	],
 };
 
 export default nextConfig;
