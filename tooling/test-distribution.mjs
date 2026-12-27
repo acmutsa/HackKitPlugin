@@ -246,6 +246,28 @@ async function verify(template) {
 	);
 	// Exercise the installed editor against real starter imports and nested options.
 	if (template.id === "minimal") {
+		// A handwritten .js route conflicts with the plugin's .tsx page. Neither
+		// the config nor the dependency lock should change after a failed add.
+		const conflict = join(app, "app/teams/page.js");
+		await mkdir(join(app, "app/teams"), { recursive: true });
+		await writeFile(conflict, "export default function LocalTeam() {}");
+		const inputs = [
+			"pnpm-lock.yaml",
+			"package.json",
+			"hackkit.config.ts",
+			"hackkit.lock",
+		];
+		const snapshot = () =>
+			Promise.all(
+				inputs.map((file) => readFile(join(app, file), "utf8")),
+			);
+		const before = await snapshot();
+		await assert.rejects(
+			exec(cli, ["plugin", "add", "teams"], { cwd: app, env }),
+			/conflicts with 'app\/teams\/page.js'/,
+		);
+		assert.deepEqual(await snapshot(), before);
+		await rm(conflict);
 		await run(app, cli, ["plugin", "add", "teams"]);
 		assert.deepEqual(
 			(await readJson(join(app, "hackkit.lock"))).plugins.map(
@@ -255,6 +277,7 @@ async function verify(template) {
 		);
 		await run(app, "pnpm", ["typecheck"]);
 		await run(app, cli, ["plugin", "remove", "teams"]);
+		await run(app, "pnpm", ["install", "--frozen-lockfile"]);
 		assert.equal(
 			(await readJson(join(app, "hackkit.lock"))).plugins.length,
 			0,

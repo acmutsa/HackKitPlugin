@@ -58,6 +58,8 @@ export async function prepareEnv(directory: string) {
 }
 
 export function runPnpm(cwd: string, args: string[], local = false) {
+	// The template prints the entire generated migration as JSON. Keep it for failures.
+	const capture = local && args[0] === "db:generate";
 	const result = spawnSync("pnpm", args, {
 		cwd,
 		// Only explicit local setup forces a fresh SQLite database.
@@ -70,10 +72,12 @@ export function runPnpm(cwd: string, args: string[], local = false) {
 					HACKKIT_MIGRATIONS_PATH: migrations,
 				}
 			: process.env,
-		stdio: "inherit",
+		stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+		maxBuffer: 8 * 1024 * 1024,
 		shell: process.platform === "win32",
 	});
 	if (result.status !== 0) {
+		if (result.stdout) process.stderr.write(result.stdout);
 		const detail =
 			result.error?.message ??
 			result.signal ??

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { HackkitConfig } from "./config";
 import { loadConfig } from "./cli-config";
@@ -55,10 +55,17 @@ async function updatePlugin(
 		delete dependencies[packageName];
 	}
 
+	// A standalone app owns its lockfile. Never restore a shared parent workspace lock.
+	const lockPath = join(projectRoot, "pnpm-lock.yaml");
+	const lock =
+		(install || uninstall) && existsSync(lockPath)
+			? readFileSync(lockPath)
+			: undefined;
 	try {
 		if (install || uninstall) {
 			writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + "\n");
-			if (install) runPnpm(projectRoot, ["install"]);
+			if (install || lock)
+				runPnpm(projectRoot, ["install", "--no-frozen-lockfile"]);
 		}
 		writeFileSync(configPath, next);
 		const updated = await loadConfig(configFile, { cwd: projectRoot });
@@ -74,10 +81,12 @@ async function updatePlugin(
 	} catch (error) {
 		writeFileSync(configPath, source);
 		if (install || uninstall) writeFileSync(packagePath, originalPackage);
+		if (lock) writeFileSync(lockPath, lock);
+		else if (install) rmSync(lockPath, { force: true });
 		throw error;
 	}
 
-	if (uninstall)
+	if (uninstall && !lock)
 		logger.log(
 			"info",
 			"Run pnpm install to refresh the dependency lockfile.",

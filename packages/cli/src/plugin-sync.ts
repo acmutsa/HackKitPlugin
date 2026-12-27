@@ -132,7 +132,7 @@ export async function runPluginSync(
 	const before = collectStubs(previous, protectedPaths);
 	const after = collectStubs(lockfile, protectedPaths);
 	const writes = new Map<string, string>();
-	const removals: string[] = [];
+	const removals = new Set<string>();
 	for (const host of new Set([...before.keys(), ...after.keys()])) {
 		const current = readProjectFile(projectRoot, host);
 		const next = after.get(host);
@@ -143,15 +143,28 @@ export async function runPluginSync(
 				`Plugin sync would overwrite local changes in '${host}'. Move the file or restore the generated stub first.`,
 			);
 		}
-		if (next) writes.set(join(projectRoot, host), next);
-		else removals.push(join(projectRoot, host));
+		if (next) writes.set(host, next);
+		else removals.add(host);
 	}
 
-	for (const [path, content] of writes) {
+	// Next treats page.js and page.tsx as the same route. Allow an extension
+	// change only when sync is also removing the old, unmodified stub.
+	for (const host of after.keys()) {
+		for (const extension of [".js", ".jsx", ".ts", ".tsx"]) {
+			const sibling = host.replace(/\.[jt]sx?$/, extension);
+			if (sibling === host || removals.has(sibling)) continue;
+			if (readProjectFile(projectRoot, sibling) !== undefined)
+				throw new Error(
+					`Plugin route '${host}' conflicts with '${sibling}'.`,
+				);
+		}
+	}
+	for (const [host, content] of writes) {
+		const path = join(projectRoot, host);
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, content, "utf8");
 	}
-	for (const path of removals) rmSync(path);
+	for (const host of removals) rmSync(join(projectRoot, host));
 	const content = serializeLockfile(lockfile);
 	if (content !== previousContent) {
 		writeFileSync(join(projectRoot, HACKKIT_LOCKFILE), content, "utf8");
@@ -159,6 +172,6 @@ export async function runPluginSync(
 	return {
 		lockfile,
 		routesWritten: writes.size,
-		stubsRemoved: removals.length,
+		stubsRemoved: removals.size,
 	};
 }
