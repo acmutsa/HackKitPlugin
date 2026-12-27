@@ -1,5 +1,6 @@
 import type * as React from "react";
 import type { Event } from "@hackkit/core/client";
+import { LocalDateTime } from "./local-date-time";
 import { cn } from "../lib/cn";
 
 export type PublicShellLink = {
@@ -83,16 +84,6 @@ export type ScheduleDetailProps = {
 	actions?: PublicShellLink[];
 	className?: string;
 };
-
-function formatEventDateTime(value: Date): string {
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "long",
-		month: "long",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	}).format(value);
-}
 
 function renderLink(link: PublicShellLink, className: string) {
 	return (
@@ -489,8 +480,10 @@ export function ScheduleDetail({
 							{event.title}
 						</h1>
 						<p className="mt-3 text-muted-foreground">
-							{formatEventDateTime(event.startTime)} to{" "}
-							{formatEventDateTime(event.endTime)}
+							<LocalDateTime
+								value={event.startTime}
+								end={event.endTime}
+							/>
 						</p>
 					</div>
 				</div>

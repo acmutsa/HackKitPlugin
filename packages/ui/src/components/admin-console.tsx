@@ -7,7 +7,8 @@ import type {
 	AdminUserPage,
 	Role,
 } from "@hackkit/core/client";
-import { BadgeText, formatDateTime } from "../lib/admin-console";
+import { LocalDateTime } from "./local-date-time";
+import { BadgeText } from "../lib/admin-console";
 import { useHackKitNavigation } from "../provider";
 import {
 	Card,
@@ -274,15 +275,21 @@ export function AdminUsersTable({
 									</td>
 								) : null}
 								<td className="px-4 py-3">
-									{formatDateTime(record.user.createdAt)}
+									{
+										<LocalDateTime
+											value={record.user.createdAt}
+										/>
+									}
 								</td>
 								{showEventOperations ? (
 									<td className="px-4 py-3">
-										{record.user.checkedInAt
-											? formatDateTime(
-													record.user.checkedInAt,
-												)
-											: "Not checked in"}
+										{record.user.checkedInAt ? (
+											<LocalDateTime
+												value={record.user.checkedInAt}
+											/>
+										) : (
+											"Not checked in"
+										)}
 									</td>
 								) : null}
 							</tr>
@@ -361,7 +368,9 @@ export function AdminUserDetail({
 						/>
 						<Detail
 							label="Joined"
-							value={formatDateTime(record.user.createdAt)}
+							value={
+								<LocalDateTime value={record.user.createdAt} />
+							}
 						/>
 						<Detail
 							label="Approval"
@@ -378,11 +387,13 @@ export function AdminUserDetail({
 								<Detail
 									label="Check-in"
 									value={
-										record.user.checkedInAt
-											? formatDateTime(
-													record.user.checkedInAt,
-												)
-											: "Not checked in"
+										record.user.checkedInAt ? (
+											<LocalDateTime
+												value={record.user.checkedInAt}
+											/>
+										) : (
+											"Not checked in"
+										)
 									}
 								/>
 							</>
@@ -501,7 +512,7 @@ export function AdminRolesPanel(props: AdminRolesPanelProps) {
 	return <AdminRoleManager {...props} />;
 }
 
-function Detail({ label, value }: { label: string; value?: string }) {
+function Detail({ label, value }: { label: string; value?: React.ReactNode }) {
 	return (
 		<div className="space-y-1">
 			<div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

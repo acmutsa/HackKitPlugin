@@ -1,15 +1,6 @@
 import type * as React from "react";
 import { cn } from "./cn";
 
-const dateTime = new Intl.DateTimeFormat("en", {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
-
-export function formatDateTime(date: Date): string {
-	return dateTime.format(date);
-}
-
 export function BadgeText({
 	children,
 	tone = "muted",

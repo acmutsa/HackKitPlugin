@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { toDateTimeLocalValue } from "../lib/datetime-local";
 import { cn } from "../lib/cn";
 import { useHackKitUI } from "../provider";
 import type { EventAdminFormProps, EventFormValues } from "../types";
@@ -39,7 +40,24 @@ function FieldError({ message }: { message?: string }) {
 }
 
 function isValidDateTimeLocal(value: string): boolean {
-	return value.length > 0 && !Number.isNaN(new Date(value).getTime());
+	const date = new Date(value);
+	return (
+		Number.isFinite(date.getTime()) && toDateTimeLocalValue(date) === value
+	);
+}
+
+// An offset or Z means the server supplied an instant. Existing local input values stay local.
+function localInput(value?: string) {
+	return value && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+		? toDateTimeLocalValue(new Date(value))
+		: (value ?? "");
+}
+
+function instant(input: string, original?: string) {
+	// Keep the exact instant (including seconds and DST offset) on unrelated edits.
+	return new Date(
+		original && localInput(original) === input ? original : input,
+	).toISOString();
 }
 
 function createEventFormSchema(eventTypes: EventAdminFormProps["eventTypes"]) {
@@ -102,14 +120,16 @@ export function EventAdminForm({
 		defaultValues: {
 			...emptyDefaults,
 			...defaultValues,
+			startTime: localInput(defaultValues?.startTime),
+			endTime: localInput(defaultValues?.endTime),
 		},
 	});
 
 	async function handleSubmit(values: EventFormValues) {
 		const input = {
 			...values,
-			startTime: new Date(values.startTime).toISOString(),
-			endTime: new Date(values.endTime).toISOString(),
+			startTime: instant(values.startTime, defaultValues?.startTime),
+			endTime: instant(values.endTime, defaultValues?.endTime),
 		};
 		const result = eventId
 			? await client("@post/events/update", {
@@ -146,6 +166,9 @@ export function EventAdminForm({
 				/>
 			</div>
 
+			<p className="text-sm text-muted-foreground">
+				Times use your device’s time zone.
+			</p>
 			<div className="grid gap-4 md:grid-cols-2">
 				<div className="space-y-2">
 					<Label htmlFor="startTime">Start time</Label>

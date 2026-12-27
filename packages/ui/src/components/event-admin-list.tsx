@@ -1,6 +1,7 @@
 "use client";
 
 import type { Event, EventTypes } from "@hackkit/core/client";
+import { LocalDateTime } from "./local-date-time";
 import { cn } from "../lib/cn";
 import { useHackKitNavigation } from "../provider";
 
@@ -10,16 +11,15 @@ export type EventAdminListProps = {
 	className?: string;
 };
 
-function getEventTypeLabel(eventTypes: EventTypes, type: string): string {
-	return eventTypes.find((option) => option.value === type)?.label ?? type;
-}
-
 export function EventAdminList({
 	events,
 	eventTypes,
 	className,
 }: EventAdminListProps) {
 	const { Link, routes } = useHackKitNavigation();
+	const labels = new Map(
+		eventTypes.map((option) => [option.value, option.label]),
+	);
 
 	if (events.length === 0) {
 		return (
@@ -46,10 +46,10 @@ export function EventAdminList({
 						<tr key={event.id} className="border-t">
 							<td className="px-4 py-3">{event.title}</td>
 							<td className="px-4 py-3">
-								{getEventTypeLabel(eventTypes, event.type)}
+								{labels.get(event.type) ?? event.type}
 							</td>
 							<td className="px-4 py-3">
-								{event.startTime.toLocaleString()}
+								<LocalDateTime value={event.startTime} />
 							</td>
 							<td className="px-4 py-3">
 								{event.hidden ? "Yes" : "No"}
