@@ -5,16 +5,18 @@ import { getHackkit } from "@/lib/runtime";
 export const dynamic = "force-dynamic";
 
 type ScheduleEventPageProps = {
-	params: {
+	params: Promise<{
 		eventId: string;
-	};
+	}>;
 };
 
 export default async function ScheduleEventPage({
 	params,
 }: ScheduleEventPageProps) {
 	const hackkit = await getHackkit();
-	const event = await hackkit.events.getEvent({ eventId: params.eventId });
+	const event = await hackkit.events.getEvent({
+		eventId: (await params).eventId,
+	});
 
 	if (!event) notFound();
 

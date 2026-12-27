@@ -17,17 +17,17 @@
     "@hackkit/plugin-teams": "workspace:*",
     "@hackkit/plugin-discord": "workspace:*",
     "@hackkit/plugin-notifications-email": "workspace:*",
-    "@mikro-orm/core": "7.2.1",
-    "@mikro-orm/sqlite": "7.2.1",
-    "@mikro-orm/libsql": "7.2.1",
-    "@mikro-orm/mysql": "7.2.1",
-    "@mikro-orm/postgresql": "7.2.1",
+    "@mikro-orm/core": "7.2.16",
+    "@mikro-orm/sqlite": "7.2.16",
+    "@mikro-orm/libsql": "7.2.16",
+    "@mikro-orm/mysql": "7.2.16",
+    "@mikro-orm/postgresql": "7.2.16",
     "@playwright/test": "1.64.1",
     "@types/node": "22.18.6",
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "jiti": "2.4.2",
     "typescript": "5.9.3",
-    "vitest": "^3.2.4",
-    "@mikro-orm/migrations": "7.2.1"
+    "vitest": "^4.1.12",
+    "@mikro-orm/migrations": "7.2.16"
   }
 }

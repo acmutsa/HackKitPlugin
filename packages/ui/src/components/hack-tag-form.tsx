@@ -1,7 +1,6 @@
 "use client";
 import { showHackkitError } from "../http-error";
 
-import * as React from "react";
 import { claimHackTagSchema, type User } from "@hackkit/core/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -9,7 +8,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import { cn } from "../lib/cn";
-import { usePersistedFormState } from "../lib/use-persisted-form-state";
+import {
+	usePersistedFormState,
+	type FormDraftOptions,
+} from "../lib/use-persisted-form-state";
+import { FieldError } from "./form-fields";
 import { Button } from "./ui/button";
 import {
 	Card,
@@ -25,25 +28,19 @@ const hackTagFormSchema = claimHackTagSchema.omit({ authId: true });
 
 export type HackTagFormValues = z.infer<typeof hackTagFormSchema>;
 
-export type HackTagFormProps = {
+export type HackTagFormProps = FormDraftOptions & {
 	currentUser: User;
 	defaultValues?: Partial<HackTagFormValues>;
-	localStorageKey?: string;
 	successRedirectTo?: string;
 	className?: string;
 };
 
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
-
 export function HackTagForm({
 	currentUser,
 	defaultValues,
-	localStorageKey,
 	successRedirectTo,
 	className,
+	...draft
 }: HackTagFormProps) {
 	const { client, navigation } = useHackKitUI();
 	const redirectTo =
@@ -54,7 +51,7 @@ export function HackTagForm({
 			hackTag: defaultValues?.hackTag ?? currentUser.hackTag ?? "",
 		},
 	});
-	const clearPersistedState = usePersistedFormState(form, localStorageKey);
+	const clearPersistedState = usePersistedFormState(form, draft);
 
 	async function onSubmit(values: HackTagFormValues) {
 		const result = await client("@post/users/claim-hack-tag", {

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "description": "Next.js-first HackKit UI components",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -28,7 +29,7 @@
     "@hookform/resolvers": "^5.9.2",
     "@radix-ui/react-checkbox": "^1.0.4",
     "@radix-ui/react-label": "^2.0.2",
-    "@radix-ui/react-select": "^1.2.2",
+    "@radix-ui/react-select": "^2.5.2",
     "@radix-ui/react-slot": "^1.0.2",
     "@yudiel/react-qr-scanner": "^2.1.0",
     "class-variance-authority": "^0.7.0",
@@ -40,16 +41,16 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "next": ">=14",
+    "next": "^15.5.29 || ^16.4.5",
     "react": ">=18",
     "react-dom": ">=18"
   },
   "devDependencies": {
-    "next": "14.2.35",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "@types/react": "18.3.3",
-    "@types/react-dom": "18.3.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "typescript": "5.9.3",
     "tsup": "^8.5.1"
   },

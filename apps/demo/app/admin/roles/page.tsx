@@ -1,4 +1,3 @@
-import { CorePermission } from "@hackkit/core";
 import { AdminRolesPanel } from "@hackkit/ui";
 import { getRuntime } from "@/lib/runtime";
 
@@ -19,7 +18,9 @@ export default async function AdminRolesPage() {
 			</div>
 			<AdminRolesPanel
 				roles={roles}
-				permissions={Object.values(CorePermission)}
+				permissions={Object.values(
+					runtime.hackkit.registry.permissions,
+				)}
 			/>
 		</main>
 	);

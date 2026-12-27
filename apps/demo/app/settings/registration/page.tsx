@@ -39,7 +39,7 @@ export default async function RegistrationSettingsPage() {
 				defaultValues={
 					userData ? toUserDataFormDefaultValues(userData) : undefined
 				}
-				localStorageKey={`web:settings:${currentUser.id}:user-data`}
+				sessionStorageKey={`web:settings:${currentUser.id}:user-data`}
 				successRedirectTo="/settings/registration"
 			/>
 

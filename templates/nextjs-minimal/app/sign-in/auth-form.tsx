@@ -17,6 +17,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (isPending) return;
 		setError(null);
 		setIsPending(true);
 
@@ -25,23 +26,27 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 		const password = String(form.get("password") ?? "");
 		const name = String(form.get("name") ?? email);
 
-		const result = isSignUp
-			? await authClient.signUp.email({ email, password, name })
-			: await authClient.signIn.email({ email, password });
+		try {
+			const result = isSignUp
+				? await authClient.signUp.email({ email, password, name })
+				: await authClient.signIn.email({ email, password });
 
-		setIsPending(false);
+			if (result.error) {
+				setError(result.error.message ?? "Authentication failed.");
+				return;
+			}
 
-		if (result.error) {
-			setError(result.error.message ?? "Authentication failed.");
-			return;
+			router.push(isSignUp ? "/register" : "/");
+			router.refresh();
+		} catch {
+			setError("Unable to connect. Check your connection and try again.");
+		} finally {
+			setIsPending(false);
 		}
-
-		router.push(isSignUp ? "/register" : "/");
-		router.refresh();
 	}
 
 	return (
-		<form onSubmit={onSubmit} className={styles.form}>
+		<form onSubmit={onSubmit} aria-busy={isPending} className={styles.form}>
 			{isSignUp ? (
 				<label>
 					Name

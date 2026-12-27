@@ -16,7 +16,7 @@
     "build": "next build",
     "verify": "pnpm sync && pnpm typecheck && pnpm build",
     "start": "next start",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "db:status": "node scripts/db.mjs status",
     "db:check": "node scripts/db.mjs check",
     "db:rollback": "node scripts/db.mjs rollback"
@@ -28,25 +28,25 @@
     "@hackkit/core": "workspace:*",
     "@hackkit/next": "workspace:*",
     "@hackkit/ui": "workspace:*",
-    "better-auth": "1.7.6",
-    "next": "14.2.35",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "better-auth": "1.7.32",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "sonner": "^1.5.0",
     "typescript": "5.9.3",
-    "@mikro-orm/sqlite": "7.2.1",
-    "@mikro-orm/migrations": "7.2.1",
-    "@mikro-orm/core": "7.2.1",
+    "@mikro-orm/sqlite": "7.2.16",
+    "@mikro-orm/migrations": "7.2.16",
+    "@mikro-orm/core": "7.2.16",
     "jiti": "2.4.2",
-    "@next/env": "14.2.35"
+    "@next/env": "16.5.3"
   },
   "devDependencies": {
     "@types/node": "22.18.6",
-    "@types/react": "18.3.3",
-    "@types/react-dom": "18.3.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "autoprefixer": "10.4.19",
-    "postcss": "8.4.39",
-    "tailwindcss": "3.4.6",
+    "postcss": "8.5.35",
+    "tailwindcss": "3.4.19",
     "tailwindcss-animate": "1.0.7"
   }
 }

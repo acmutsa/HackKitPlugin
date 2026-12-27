@@ -40,11 +40,6 @@ async function canViewHiddenEvents(
 	return hasPermission(role.permissions, CorePermission.EventsView);
 }
 
-function filterVisibleEvents(events: Event[], includeHidden: boolean): Event[] {
-	if (includeHidden) return events;
-	return events.filter((event) => !event.hidden);
-}
-
 /** Compile event validation once for a runtime's configured event types. */
 export function createEventSchemas(eventTypes: EventTypes) {
 	const typeSchema = eventTypeValueSchema(eventTypes);
@@ -62,37 +57,41 @@ export function createEventsApi(
 
 	const { em, now, id, logger, getUserOrThrow, requirePermission } = context;
 
-	async function getEventOrThrow(eventId: string): Promise<Event> {
+	async function getEventOrThrow(eventId: string) {
 		const event = await em.findOne(coreModels.event, { id: eventId });
 		if (!event) throw new HackKitError("NOT_FOUND", "Event not found.");
-		return serialize(event);
+		return event;
 	}
 
 	return {
 		options: context.eventTypes,
 
 		async listEvents(input?: { actorAuthId?: AuthId }): Promise<Event[]> {
-			const events = await em.find(
-				coreModels.event,
-				{},
-				{ orderBy: { startTime: "asc" } },
-			);
 			const includeHidden = await canViewHiddenEvents(
 				context,
 				input?.actorAuthId,
 			);
-			return serialize(filterVisibleEvents(events, includeHidden));
+			return serialize(
+				await em.find(
+					coreModels.event,
+					includeHidden ? {} : { hidden: false },
+					{ orderBy: { startTime: "asc" } },
+				),
+			);
 		},
 
 		async getEvent(input: unknown): Promise<Event | null> {
 			const parsed = parseInput(getEventSchema, input);
-			const event = await getEventOrThrow(parsed.eventId);
-			const includeHidden = await canViewHiddenEvents(
-				context,
-				parsed.actorAuthId,
-			);
-			if (event.hidden && !includeHidden) return null;
-			return event;
+			const event = await em.findOne(coreModels.event, {
+				id: parsed.eventId,
+			});
+			if (!event) return null;
+			if (
+				event.hidden &&
+				!(await canViewHiddenEvents(context, parsed.actorAuthId))
+			)
+				return null;
+			return serialize(event);
 		},
 
 		async createEvent(input: unknown): Promise<Event> {
@@ -107,23 +106,21 @@ export function createEventsApi(
 						CorePermission.EventsCreate,
 					);
 					const timestamp = now();
-					{
-						const created = em.create(coreModels.event, {
-							id: id(),
-							title: parsed.title,
-							description: parsed.description,
-							startTime: parsed.startTime,
-							endTime: parsed.endTime,
-							location: parsed.location,
-							type: parsed.type,
-							host: parsed.host,
-							hidden: parsed.hidden,
-							createdAt: timestamp,
-							updatedAt: timestamp,
-						});
-						await em.flush();
-						return serialize(created);
-					}
+					const created = em.create(coreModels.event, {
+						id: id(),
+						title: parsed.title,
+						description: parsed.description,
+						startTime: parsed.startTime,
+						endTime: parsed.endTime,
+						location: parsed.location,
+						type: parsed.type,
+						host: parsed.host,
+						hidden: parsed.hidden,
+						createdAt: timestamp,
+						updatedAt: timestamp,
+					});
+					await em.flush();
+					return serialize(created);
 				},
 			);
 		},
@@ -142,30 +139,23 @@ export function createEventsApi(
 						parsed.actorAuthId,
 						CorePermission.EventsUpdate,
 					);
-					await getEventOrThrow(parsed.eventId);
-					const updated = await em.findOne(coreModels.event, {
-						id: parsed.eventId,
-					});
-					if (updated) {
-						em.assign(
-							updated,
-							{
-								title: parsed.title,
-								description: parsed.description,
-								startTime: parsed.startTime,
-								endTime: parsed.endTime,
-								location: parsed.location,
-								type: parsed.type,
-								host: parsed.host ?? undefined,
-								hidden: parsed.hidden,
-								updatedAt: now(),
-							},
-							{ ignoreUndefined: true },
+					const updated = await getEventOrThrow(parsed.eventId);
+					const { eventId, actorAuthId, ...changes } = parsed;
+					if (
+						(changes.startTime ?? updated.startTime) >=
+						(changes.endTime ?? updated.endTime)
+					) {
+						throw new HackKitError(
+							"VALIDATION_ERROR",
+							"Start time must be before end time.",
 						);
-						await em.flush();
 					}
-					if (!updated)
-						throw new HackKitError("NOT_FOUND", "Event not found.");
+					em.assign(
+						updated,
+						{ ...changes, updatedAt: now() },
+						{ ignoreUndefined: true },
+					);
+					await em.flush();
 					return serialize(updated);
 				},
 			);

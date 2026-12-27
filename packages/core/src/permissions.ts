@@ -29,6 +29,8 @@ export function hasPermission(
 	permissions: readonly PermissionKey[],
 	permission: PermissionKey,
 ): boolean {
+	if (permission === CorePermission.SuperAdmin)
+		return hasSuperAdmin(permissions);
 	return (
 		permissions.includes(CorePermission.SuperAdmin) ||
 		permissions.includes(CorePermission.Admin) ||

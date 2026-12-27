@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createBlobKey, storedFileReference } from "@hackkit/core/files";
 import {
 	GetObjectCommand,
 	PutObjectCommand,
 	S3Client,
+	S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type {
@@ -21,15 +22,8 @@ export type S3BlobStorageOptions = {
 	presignExpiresInSeconds?: number;
 };
 
-function buildStoredFileReference(
-	filesRoutePrefix: string,
-	key: string,
-): string {
-	return `${filesRoutePrefix}/view?key=${encodeURIComponent(key)}`;
-}
-
 export type S3BlobStorage = BlobStorageAdapterWithView & {
-	getPresignedViewUrl(key: string): Promise<string>;
+	getPresignedViewUrl(key: string, contentType?: string): Promise<string>;
 };
 
 export function createS3BlobStorage(
@@ -39,6 +33,8 @@ export function createS3BlobStorage(
 	const expiresIn = options.presignExpiresInSeconds ?? 3600;
 	const client = new S3Client({
 		region: options.region,
+		// The browser supplies the body later. Never presign a checksum for zero bytes.
+		requestChecksumCalculation: "WHEN_REQUIRED",
 		endpoint: options.endpoint,
 		credentials:
 			options.accessKeyId && options.secretAccessKey
@@ -51,24 +47,20 @@ export function createS3BlobStorage(
 
 	return {
 		async getUploadTarget(input): Promise<BlobUploadTarget> {
-			const extension = input.fileName.includes(".")
-				? input.fileName.split(".").pop()
-				: undefined;
-			const key = `${input.location}/${randomUUID()}${extension ? `.${extension}` : ""}`;
+			const key = createBlobKey(input);
 			const uploadUrl = await getSignedUrl(
 				client,
 				new PutObjectCommand({
 					Bucket: options.bucket,
 					Key: key,
+					ContentLength: input.size,
+					ContentType: input.contentType,
 				}),
-				{ expiresIn },
+				{ expiresIn, signableHeaders: new Set(["content-type"]) },
 			);
 			return {
 				uploadUrl,
-				storedFileReference: buildStoredFileReference(
-					filesRoutePrefix,
-					key,
-				),
+				storedFileReference: storedFileReference(key, filesRoutePrefix),
 			};
 		},
 
@@ -81,22 +73,32 @@ export function createS3BlobStorage(
 					}),
 				);
 				if (!response.Body) return null;
-				const bytes = await response.Body.transformToByteArray();
 				return {
-					body: bytes,
+					body: response.Body.transformToWebStream(),
 					contentType: response.ContentType,
 				};
-			} catch {
-				return null;
+			} catch (error) {
+				if (
+					error instanceof S3ServiceException &&
+					error.$metadata.httpStatusCode === 404
+				)
+					return null;
+				throw error;
 			}
 		},
 
-		async getPresignedViewUrl(key: string): Promise<string> {
+		async getPresignedViewUrl(key, contentType): Promise<string> {
 			return getSignedUrl(
 				client,
 				new GetObjectCommand({
 					Bucket: options.bucket,
 					Key: key,
+					ResponseContentType: contentType,
+					ResponseContentDisposition:
+						contentType && !contentType.startsWith("image/")
+							? "attachment"
+							: undefined,
+					ResponseCacheControl: "private, no-store",
 				}),
 				{ expiresIn },
 			);

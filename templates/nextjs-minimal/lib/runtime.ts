@@ -12,9 +12,8 @@ const host = createHackkitRuntimeFromConfig({
 
 setHackkitRuntime(host.getRuntime);
 
-export async function getRuntime() {
-	return host.getRuntime();
-}
+export const getRuntime = host.getRuntime;
+export const getAuthSession = host.getSession;
 
 export async function getCurrentUser() {
 	return (await getRuntime()).getCurrentUser();

@@ -37,7 +37,7 @@ export async function setupOwner(config: HackkitConfig, userId: string) {
 					"A banned account cannot become the first owner.",
 				);
 			}
-			// Initial registration assigns the participant role, replacing any earlier grant.
+			// Bootstrap only an account that has completed onboarding.
 			if (!(await em.findOne(coreModels.hacker, { userId }))) {
 				throw new Error(
 					"Complete hacker registration before assigning the first owner.",

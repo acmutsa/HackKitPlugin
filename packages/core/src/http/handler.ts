@@ -17,7 +17,10 @@ export function createHackkitHandler(options: {
 	const logger = createLogger(options.logger);
 	const onUnexpectedError =
 		options.onUnexpectedError ??
-		((error) => logger.log("error", "HackKit HTTP request failed.", error));
+		(() =>
+			logger.log("error", "HackKit HTTP request failed.", {
+				errorCode: "INTERNAL_SERVER_ERROR",
+			}));
 	const sessionHeaders = new WeakMap<Request, Headers>();
 	const run: RequestRunner = async (request, operation) => {
 		const session = await options.runtime.auth.api.getSession({
@@ -29,10 +32,15 @@ export function createHackkitHandler(options: {
 		if (!session.response)
 			throw new HackKitError("UNAUTHORIZED", "Sign in to continue.");
 		const actorAuthId = session.response.user.id;
-		return options.runtime.run(
-			({ hackkit }) => operation({ hackkit, actorAuthId }),
-			actorAuthId,
-		);
+		return options.runtime.run(async ({ hackkit }) => {
+			if (await hackkit.users.getUserBan(actorAuthId)) {
+				throw new HackKitError(
+					"FORBIDDEN",
+					"This account is suspended.",
+				);
+			}
+			return operation({ hackkit, actorAuthId });
+		}, actorAuthId);
 	};
 	const endpoints: Record<string, Endpoint> = {
 		...createCoreEndpoints(

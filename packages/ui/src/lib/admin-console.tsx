@@ -1,17 +1,5 @@
-import type { AdminUserRecord } from "@hackkit/core/client";
 import type * as React from "react";
 import { cn } from "./cn";
-
-export function fullName(record: AdminUserRecord): string {
-	return record.user.name;
-}
-
-export function formatDateTime(date: Date): string {
-	return new Intl.DateTimeFormat("en", {
-		dateStyle: "medium",
-		timeStyle: "short",
-	}).format(date);
-}
 
 export function BadgeText({
 	children,

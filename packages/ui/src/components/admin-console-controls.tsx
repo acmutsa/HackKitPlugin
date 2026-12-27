@@ -31,19 +31,31 @@ import {
 } from "./ui/select";
 import { Textarea } from "./ui/textarea";
 
-type PendingAction =
-	| "approval"
-	| "ban"
-	| "unban"
-	| "assignRole"
-	| "rsvpConfirm"
-	| "rsvpWaitlist"
-	| "rsvpCancel"
-	| "rsvpPromote"
-	| "createRole"
-	| `updateRole:${string}`
-	| `deleteRole:${string}`
-	| null;
+function useAdminAction() {
+	const { navigation } = useHackKitUI();
+	const [busy, setBusy] = React.useState(false);
+
+	async function run<T>(
+		task: () => Promise<ApiResult<T>>,
+		successMessage: string,
+	) {
+		if (busy) return false;
+		setBusy(true);
+		try {
+			const result = await task();
+			if (result.error) {
+				showHackkitError(result.error);
+				return false;
+			}
+			toast.success(successMessage);
+			navigation.refresh();
+			return true;
+		} finally {
+			setBusy(false);
+		}
+	}
+	return { busy, run };
+}
 
 const permissionValues = Object.values(CorePermission);
 
@@ -56,27 +68,11 @@ export function AdminUserActions({
 	roles: Role[];
 	showEventOperations?: boolean;
 }) {
-	const { client, navigation } = useHackKitUI();
-	const [pendingAction, setPendingAction] =
-		React.useState<PendingAction>(null);
+	const { client } = useHackKitUI();
+	const { busy, run } = useAdminAction();
+	const eligibleForRsvp = Boolean(record.hacker && record.user.isApproved);
 	const [roleId, setRoleId] = React.useState(record.user.roleId ?? "");
 	const [banReason, setBanReason] = React.useState(record.ban?.reason ?? "");
-
-	async function run<T>(
-		action: PendingAction,
-		task: () => Promise<ApiResult<T>>,
-		successMessage: string,
-	) {
-		setPendingAction(action);
-		const result = await task();
-		setPendingAction(null);
-		if (result.error) {
-			showHackkitError(result.error);
-			return;
-		}
-		toast.success(successMessage);
-		navigation.refresh();
-	}
 
 	return (
 		<Card className="h-fit">
@@ -92,10 +88,9 @@ export function AdminUserActions({
 					<Button
 						type="button"
 						variant={record.user.isApproved ? "outline" : "default"}
-						disabled={pendingAction === "approval"}
+						disabled={busy}
 						onClick={() =>
 							run(
-								"approval",
 								() =>
 									client("@post/users/approve", {
 										body: {
@@ -118,7 +113,11 @@ export function AdminUserActions({
 				<div className="space-y-2">
 					<Label htmlFor="admin-role">Role</Label>
 					<div className="flex gap-2">
-						<Select value={roleId} onValueChange={setRoleId}>
+						<Select
+							disabled={busy}
+							value={roleId}
+							onValueChange={setRoleId}
+						>
 							<SelectTrigger id="admin-role">
 								<SelectValue placeholder="Select role" />
 							</SelectTrigger>
@@ -132,10 +131,11 @@ export function AdminUserActions({
 						</Select>
 						<Button
 							type="button"
-							disabled={!roleId || pendingAction === "assignRole"}
+							disabled={
+								!roleId || busy || roleId === record.user.roleId
+							}
 							onClick={() =>
 								run(
-									"assignRole",
 									() =>
 										client("@post/roles/assign", {
 											body: {
@@ -162,10 +162,9 @@ export function AdminUserActions({
 							<Button
 								type="button"
 								variant="outline"
-								disabled={pendingAction === "unban"}
+								disabled={busy}
 								onClick={() =>
 									run(
-										"unban",
 										() =>
 											client("@post/users/unban", {
 												body: {
@@ -184,6 +183,7 @@ export function AdminUserActions({
 						<div className="space-y-3">
 							<Textarea
 								id="ban-reason"
+								disabled={busy}
 								value={banReason}
 								onChange={(event) =>
 									setBanReason(event.currentTarget.value)
@@ -193,10 +193,9 @@ export function AdminUserActions({
 							<Button
 								type="button"
 								variant="outline"
-								disabled={pendingAction === "ban"}
+								disabled={busy}
 								onClick={() =>
 									run(
-										"ban",
 										() =>
 											client("@post/users/ban", {
 												body: {
@@ -227,10 +226,13 @@ export function AdminUserActions({
 							<Button
 								type="button"
 								variant="outline"
-								disabled={pendingAction === "rsvpConfirm"}
+								disabled={
+									busy ||
+									!eligibleForRsvp ||
+									record.rsvp?.status === "confirmed"
+								}
 								onClick={() =>
 									run(
-										"rsvpConfirm",
 										() =>
 											client("@post/rsvp/set-status", {
 												body: {
@@ -248,10 +250,13 @@ export function AdminUserActions({
 							<Button
 								type="button"
 								variant="outline"
-								disabled={pendingAction === "rsvpWaitlist"}
+								disabled={
+									busy ||
+									!eligibleForRsvp ||
+									record.rsvp?.status === "waitlisted"
+								}
 								onClick={() =>
 									run(
-										"rsvpWaitlist",
 										() =>
 											client("@post/rsvp/set-status", {
 												body: {
@@ -270,12 +275,12 @@ export function AdminUserActions({
 								type="button"
 								variant="outline"
 								disabled={
-									pendingAction === "rsvpPromote" ||
+									busy ||
+									!eligibleForRsvp ||
 									record.rsvp?.status !== "waitlisted"
 								}
 								onClick={() =>
 									run(
-										"rsvpPromote",
 										() =>
 											client("@post/rsvp/promote", {
 												body: {
@@ -293,12 +298,12 @@ export function AdminUserActions({
 								type="button"
 								variant="outline"
 								disabled={
-									pendingAction === "rsvpCancel" ||
+									busy ||
+									record.rsvp?.status === "cancelled" ||
 									!record.rsvp
 								}
 								onClick={() =>
 									run(
-										"rsvpCancel",
 										() =>
 											client("@post/rsvp/cancel", {
 												body: {
@@ -333,121 +338,161 @@ export function AdminRoleManager({
 	permissions = permissionValues,
 }: {
 	roles: Role[];
-	permissions?: string[];
+	permissions?: readonly PermissionKey[];
 }) {
-	const { client, navigation } = useHackKitUI();
-	const [pendingAction, setPendingAction] =
-		React.useState<PendingAction>(null);
-	const [name, setName] = React.useState("");
-	const [position, setPosition] = React.useState(roles.length + 1);
-	const [color, setColor] = React.useState("");
-	const [selectedPermissions, setSelectedPermissions] = React.useState<
-		PermissionKey[]
-	>([]);
-
-	function togglePermission(permission: PermissionKey, checked: boolean) {
-		setSelectedPermissions((existing) =>
-			checked
-				? [...new Set([...existing, permission])]
-				: existing.filter((value) => value !== permission),
-		);
-	}
-
-	async function createRole(event: React.FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		setPendingAction("createRole");
-		const result = await client("@post/roles/create", {
-			body: {
-				name,
-				position,
-				color: color.trim() || undefined,
-				permissions: selectedPermissions,
-			},
-		});
-		setPendingAction(null);
-		if (result.error) {
-			showHackkitError(result.error);
-			return;
-		}
-		toast.success("Role created.");
-		setName("");
-		setPosition(roles.length + 2);
-		setColor("");
-		setSelectedPermissions([]);
-		navigation.refresh();
-	}
-
-	async function deleteRole(role: Role) {
-		if (!window.confirm(`Delete ${role.name}?`)) return;
-		const actionId = `deleteRole:${role.id}` as const;
-		setPendingAction(actionId);
-		const result = await client("@post/roles/delete", {
-			body: { roleId: role.id },
-		});
-		setPendingAction(null);
-		if (result.error) {
-			showHackkitError(result.error);
-			return;
-		}
-		toast.success("Role deleted.");
-		navigation.refresh();
-	}
-
+	const action = useAdminAction();
+	const nextPosition = roles.reduce(
+		(next, role) => Math.max(next, role.position + 1),
+		1,
+	);
 	return (
-		<div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+		<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
 			<div className="space-y-4">
 				{roles.map((role) => (
-					<RoleEditor
+					<RoleForm
 						key={role.id}
 						role={role}
 						permissions={permissions}
-						pendingAction={pendingAction}
-						setPendingAction={setPendingAction}
-						onDelete={deleteRole}
+						action={action}
 					/>
 				))}
 			</div>
+			<RoleForm
+				permissions={permissions}
+				action={action}
+				initialPosition={nextPosition}
+			/>
+		</div>
+	);
+}
 
-			<Card className="h-fit">
-				<CardHeader>
-					<CardTitle>Create Role</CardTitle>
+function RoleForm({
+	role,
+	permissions,
+	action: { busy, run },
+	initialPosition = 1,
+}: {
+	role?: Role;
+	permissions: readonly PermissionKey[];
+	action: ReturnType<typeof useAdminAction>;
+	initialPosition?: number;
+}) {
+	const { client } = useHackKitUI();
+	const id = React.useId();
+	const [name, setName] = React.useState(role?.name ?? "");
+	const [position, setPosition] = React.useState(
+		String(role?.position ?? initialPosition),
+	);
+	const [color, setColor] = React.useState(role?.color ?? "");
+	const [selected, setSelected] = React.useState<PermissionKey[]>(
+		role?.permissions ?? [],
+	);
+
+	async function save(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const fields = {
+			name: name.trim(),
+			position: Number(position),
+			permissions: selected,
+		};
+		if (role) {
+			await run(
+				() =>
+					client("@post/roles/update", {
+						body: {
+							...fields,
+							roleId: role.id,
+							color: color.trim() || null,
+						},
+					}),
+				"Role updated.",
+			);
+			return;
+		}
+		const created = await run(
+			() =>
+				client("@post/roles/create", {
+					body: { ...fields, color: color.trim() || undefined },
+				}),
+			"Role created.",
+		);
+		if (!created) return;
+		setName("");
+		setPosition(String(Math.max(initialPosition, fields.position + 1)));
+		setColor("");
+		setSelected([]);
+	}
+
+	function remove(role: Role) {
+		if (!window.confirm(`Delete ${role.name}?`)) return;
+		return run(
+			() => client("@post/roles/delete", { body: { roleId: role.id } }),
+			"Role deleted.",
+		);
+	}
+
+	return (
+		<Card className="h-fit min-w-0">
+			<CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+				<div className="min-w-0">
+					<CardTitle className="break-words">
+						{role?.name ?? "Create Role"}
+					</CardTitle>
 					<CardDescription>
-						Add a role with explicit permissions.
+						{role
+							? `Position ${role.position} · ${role.permissions.length} permissions`
+							: "Add a role with explicit permissions."}
 					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<form className="space-y-4" onSubmit={createRole}>
+				</div>
+				{role && (
+					<Button
+						type="button"
+						variant="outline"
+						disabled={busy}
+						onClick={() => remove(role)}
+					>
+						Delete
+					</Button>
+				)}
+			</CardHeader>
+			<CardContent>
+				<form
+					aria-label={role ? `Edit ${role.name}` : "Create Role"}
+					onSubmit={save}
+				>
+					<fieldset disabled={busy} className="min-w-0 space-y-4">
 						<div className="space-y-2">
-							<Label htmlFor="role-name">Name</Label>
+							<Label htmlFor={id + "-name"}>Name</Label>
 							<Input
-								id="role-name"
+								id={id + "-name"}
 								value={name}
 								onChange={(event) =>
 									setName(event.currentTarget.value)
 								}
+								maxLength={50}
 								required
 							/>
 						</div>
-						<div className="grid gap-4 sm:grid-cols-2">
+						<div className="grid grid-cols-2 gap-3">
 							<div className="space-y-2">
-								<Label htmlFor="role-position">Position</Label>
+								<Label htmlFor={id + "-position"}>
+									Position
+								</Label>
 								<Input
-									id="role-position"
+									id={id + "-position"}
 									type="number"
 									min={0}
 									value={position}
 									onChange={(event) =>
-										setPosition(
-											event.currentTarget.valueAsNumber,
-										)
+										setPosition(event.currentTarget.value)
 									}
 									required
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="role-color">Color</Label>
+								<Label htmlFor={id + "-color"}>Color</Label>
 								<Input
-									id="role-color"
+									id={id + "-color"}
 									value={color}
 									onChange={(event) =>
 										setColor(event.currentTarget.value)
@@ -456,8 +501,10 @@ export function AdminRoleManager({
 								/>
 							</div>
 						</div>
-						<div className="space-y-3">
-							<Label>Permissions</Label>
+						<fieldset className="min-w-0 space-y-2">
+							<legend className="text-sm font-medium">
+								Permissions
+							</legend>
 							<div className="max-h-80 space-y-2 overflow-auto rounded-md border p-3">
 								{permissions.map((permission) => (
 									<label
@@ -465,181 +512,35 @@ export function AdminRoleManager({
 										className="flex items-center gap-2 text-sm"
 									>
 										<Checkbox
-											checked={selectedPermissions.includes(
-												permission as PermissionKey,
+											checked={selected.includes(
+												permission,
 											)}
 											onCheckedChange={(checked) =>
-												togglePermission(
-													permission as PermissionKey,
-													checked === true,
+												setSelected((previous) =>
+													checked === true
+														? [
+																...previous,
+																permission,
+															]
+														: previous.filter(
+																(key) =>
+																	key !==
+																	permission,
+															),
 												)
 											}
 										/>
-										<span className="font-mono">
+										<span className="break-all font-mono">
 											{permission}
 										</span>
 									</label>
 								))}
 							</div>
-						</div>
-						<Button
-							type="submit"
-							disabled={
-								!name.trim() || pendingAction === "createRole"
-							}
-						>
-							Create Role
+						</fieldset>
+						<Button type="submit" disabled={busy || !name.trim()}>
+							{role ? "Update Role" : "Create Role"}
 						</Button>
-					</form>
-				</CardContent>
-			</Card>
-		</div>
-	);
-}
-
-function RoleEditor({
-	role,
-	permissions,
-	pendingAction,
-	setPendingAction,
-	onDelete,
-}: {
-	role: Role;
-	permissions: string[];
-	pendingAction: PendingAction;
-	setPendingAction: (action: PendingAction) => void;
-	onDelete: (role: Role) => Promise<void>;
-}) {
-	const { client, navigation } = useHackKitUI();
-	const [name, setName] = React.useState(role.name);
-	const [position, setPosition] = React.useState(role.position);
-	const [color, setColor] = React.useState(role.color ?? "");
-	const [selectedPermissions, setSelectedPermissions] = React.useState<
-		PermissionKey[]
-	>(role.permissions);
-	const actionId = `updateRole:${role.id}` as const;
-
-	function togglePermission(permission: PermissionKey, checked: boolean) {
-		setSelectedPermissions((existing) =>
-			checked
-				? [...new Set([...existing, permission])]
-				: existing.filter((value) => value !== permission),
-		);
-	}
-
-	async function updateRole(event: React.FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		setPendingAction(actionId);
-		const result = await client("@post/roles/update", {
-			body: {
-				roleId: role.id,
-				name,
-				position,
-				color: color.trim() || undefined,
-				permissions: selectedPermissions,
-			},
-		});
-		setPendingAction(null);
-		if (result.error) {
-			showHackkitError(result.error);
-			return;
-		}
-		toast.success("Role updated.");
-		navigation.refresh();
-	}
-
-	return (
-		<Card>
-			<CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-				<div>
-					<CardTitle>{role.name}</CardTitle>
-					<CardDescription>
-						Position {role.position} · {role.permissions.length}{" "}
-						permissions
-					</CardDescription>
-				</div>
-				<Button
-					type="button"
-					variant="outline"
-					disabled={pendingAction === `deleteRole:${role.id}`}
-					onClick={() => onDelete(role)}
-				>
-					Delete
-				</Button>
-			</CardHeader>
-			<CardContent>
-				<form className="space-y-4" onSubmit={updateRole}>
-					<div className="grid gap-4 md:grid-cols-[1fr_8rem_10rem]">
-						<div className="space-y-2">
-							<Label htmlFor={`role-name-${role.id}`}>Name</Label>
-							<Input
-								id={`role-name-${role.id}`}
-								value={name}
-								onChange={(event) =>
-									setName(event.currentTarget.value)
-								}
-								required
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor={`role-position-${role.id}`}>
-								Position
-							</Label>
-							<Input
-								id={`role-position-${role.id}`}
-								type="number"
-								min={0}
-								value={position}
-								onChange={(event) =>
-									setPosition(
-										event.currentTarget.valueAsNumber,
-									)
-								}
-								required
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor={`role-color-${role.id}`}>
-								Color
-							</Label>
-							<Input
-								id={`role-color-${role.id}`}
-								value={color}
-								onChange={(event) =>
-									setColor(event.currentTarget.value)
-								}
-							/>
-						</div>
-					</div>
-					<div className="space-y-2">
-						<Label>Permissions</Label>
-						<div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
-							{permissions.map((permission) => (
-								<label
-									key={permission}
-									className="flex items-center gap-2 text-sm"
-								>
-									<Checkbox
-										checked={selectedPermissions.includes(
-											permission as PermissionKey,
-										)}
-										onCheckedChange={(checked) =>
-											togglePermission(
-												permission as PermissionKey,
-												checked === true,
-											)
-										}
-									/>
-									<span className="font-mono">
-										{permission}
-									</span>
-								</label>
-							))}
-						</div>
-					</div>
-					<Button type="submit" disabled={pendingAction === actionId}>
-						Update Role
-					</Button>
+					</fieldset>
 				</form>
 			</CardContent>
 		</Card>

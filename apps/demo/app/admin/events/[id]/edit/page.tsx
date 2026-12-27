@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { EventAdminForm, toDateTimeLocalValue } from "@hackkit/ui";
+import { EventAdminForm } from "@hackkit/ui";
 import { CorePermission } from "@hackkit/core";
 import { getHackkit, getPageGuards } from "@/lib/runtime";
 
@@ -34,8 +34,8 @@ export default async function EditEventPage({
 					defaultValues={{
 						title: event.title,
 						description: event.description,
-						startTime: toDateTimeLocalValue(event.startTime),
-						endTime: toDateTimeLocalValue(event.endTime),
+						startTime: event.startTime.toISOString(),
+						endTime: event.endTime.toISOString(),
 						location: event.location,
 						type: event.type,
 						host: event.host ?? "",

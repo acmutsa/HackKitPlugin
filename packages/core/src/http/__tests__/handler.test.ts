@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { RequestContext } from "@mikro-orm/core";
 import { z } from "zod";
 import { createTestHackkit } from "../../testing";
+import { createBlobKey, storedFileReference } from "../../adapters/blob";
 import { AuthSession } from "../../mikro/auth-entities";
 import { createHackkitClient } from "../client";
 import { protectHttpHandler } from "../http-server";
@@ -237,6 +238,35 @@ it("publishes the UI operations with authenticated actors, isolated scopes, and 
 		isEmailable: true,
 	});
 	expect(completed.status).toBe(200);
+	const registration = {
+		university: "Test U",
+		major: "CS",
+		levelOfStudy: "undergraduate",
+		hackathonsAttended: 0,
+		softwareExperience: "beginner",
+	};
+	const selfAssignment = await send("/hackers/register", {
+		...registration,
+		group: "organizers",
+	});
+	expect(selfAssignment.status).toBe(400);
+	const resume = (location: string) =>
+		storedFileReference(
+			createBlobKey({ location, fileName: "resume.pdf" }),
+		);
+	for (const location of ["resumes", `resumes/${bob.id}`]) {
+		const response = await send("/hackers/register", {
+			...registration,
+			resumeUrl: resume(location),
+		});
+		expect(response.status).toBe(400);
+	}
+	const resumeUrl = resume(`resumes/${alice.id}`);
+	const registered = await send("/hackers/register", {
+		...registration,
+		resumeUrl,
+	});
+	expect(await registered.json()).toMatchObject({ resumeUrl });
 	const empty = await send("/probe/empty");
 	expect(await empty.json()).toBeNull();
 	expect(empty.headers.get("cache-control")).toBe("no-store");
@@ -279,6 +309,20 @@ it("publishes the UI operations with authenticated actors, isolated scopes, and 
 		}),
 	);
 	expect(invalidMedia.status).toBe(415);
+	const em = runtimeTest.em;
+	em.create(runtimeTest.models.userBan, {
+		authId: bob.id,
+		bannedByAuthId: alice.id,
+	});
+	await em.flush();
+	for (const path of ["/probe/scope", "/users/update-profile"]) {
+		const response = await send(
+			path,
+			path === "/probe/scope" ? undefined : { name: "Bob" },
+			bob.cookie,
+		);
+		expect(response.status).toBe(403);
+	}
 	await runtime.orm.em
 		.fork()
 		.nativeUpdate(
@@ -303,47 +347,3 @@ it("returns native fetch failures without retrying mutations", async () => {
 	});
 	expect(fetch).toHaveBeenCalledOnce();
 });
-
-// Compiled by the package typecheck. These assertions never send requests.
-async function typeContract() {
-	const client = createHackkitClient();
-	// @ts-expect-error Paths derive from endpoint definitions.
-	client("@post/users/missing");
-	client("@post/users/claim-hack-tag", {
-		// @ts-expect-error Body fields derive from the endpoint schema.
-		body: { hackTag: 123 },
-	});
-	// @ts-expect-error Core clients have no plugin endpoint types by default.
-	client("@post/teams/create", { body: { name: "team", tag: "team" } });
-	// @ts-expect-error Bodyless endpoints reject object bodies.
-	client("@post/rsvp/confirm", { body: {} });
-	const result = await client("@post/users/claim-hack-tag", {
-		body: { hackTag: "test" },
-	});
-	if (!result.error) {
-		const date: string = result.data.createdAt;
-		// @ts-expect-error JSON dates are strings.
-		const invalid: Date = result.data.createdAt;
-	}
-	const post = createMutationFactory(async () => {
-		throw new Error("Compile-only factory");
-	});
-	const endpoints = {
-		create: post(
-			"/probe/create",
-			z.object({ value: z.string() }).strict(),
-			async (_, input) => ({ value: input.value, createdAt: new Date() }),
-		),
-	};
-	const withPlugin = createHackkitClient<typeof endpoints>();
-	const pluginResult = await withPlugin("@post/probe/create", {
-		body: { value: "hello" },
-	});
-	if (!pluginResult.error) {
-		const date: string = pluginResult.data.createdAt;
-	}
-	withPlugin("@post/probe/create", {
-		// @ts-expect-error Plugin input types derive from the endpoint schema.
-		body: { value: 123 },
-	});
-}

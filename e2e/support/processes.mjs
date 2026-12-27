@@ -5,8 +5,13 @@ export async function runCommand(command, args, options = {}) {
 	const child = spawn(command, args, {
 		cwd: options.cwd,
 		env: options.env ?? process.env,
-		stdio: "inherit",
+		stdio: options.quiet ? ["ignore", "pipe", "inherit"] : "inherit",
 		detached: process.platform !== "win32",
+	});
+	// Migration commands print entire schemas. Keep a bounded tail for failures.
+	let output = "";
+	child.stdout?.setEncoding("utf8").on("data", (chunk) => {
+		output = (output + chunk).slice(-8192);
 	});
 	const timer = setTimeout(() => {
 		if (process.platform === "win32" || !child.pid) child.kill("SIGKILL");
@@ -21,12 +26,12 @@ export async function runCommand(command, args, options = {}) {
 	try {
 		await new Promise((resolve, reject) => {
 			child.once("error", reject);
-			child.once("exit", (code, signal) =>
+			child.once("close", (code, signal) =>
 				code === 0
 					? resolve()
 					: reject(
 							new Error(
-								`${command} ${args.join(" ")} failed (${code ?? signal}).`,
+								`${command} ${args.join(" ")} failed (${code ?? signal}).\n${output}`.trim(),
 							),
 						),
 			);

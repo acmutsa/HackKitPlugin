@@ -64,8 +64,12 @@ async function defaultRecipientResolver(
 }
 
 function formatRecipient(recipient: EmailRecipient): string {
-	if (!recipient.name) return recipient.email;
-	return `${recipient.name} <${recipient.email}>`;
+	const name = recipient.name?.replace(/[\r\n]+/g, " ").trim();
+	if (!name) return recipient.email;
+	const display = /[()<>@,;:\\".[\]]/.test(name)
+		? `"${name.replace(/["\\]/g, "\\$&")}"`
+		: name;
+	return `${display} <${recipient.email}>`;
 }
 
 export function createEmailNotificationsApi(
@@ -139,16 +143,11 @@ export function createEmailNotificationsApi(
 			});
 		},
 		async deliverIntent(intentId: string) {
-			const intent = await context.notifications.getIntent(intentId);
-			if (!intent) {
-				return null;
-			}
-			const result = await channel.deliver(intent);
-			return context.notifications.recordDeliveryAttempt({
+			const { attempts } = await context.notifications.deliverPending({
+				channels: [channel],
 				intentId,
-				channel: channel.id,
-				...result,
 			});
+			return attempts[0] ?? null;
 		},
 	};
 }

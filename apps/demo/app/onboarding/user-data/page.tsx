@@ -30,7 +30,7 @@ export default async function UserDataOnboardingPage() {
 						? toUserDataFormDefaultValues(existingUserData)
 						: undefined
 				}
-				localStorageKey={`web:onboarding:${currentUser.id}:user-data`}
+				sessionStorageKey={`web:onboarding:${currentUser.id}:user-data`}
 				successRedirectTo="/onboarding/hacker"
 			/>
 		</OnboardingShell>

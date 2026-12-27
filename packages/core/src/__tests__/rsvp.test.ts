@@ -112,6 +112,27 @@ describe("RSVP", () => {
 		).resolves.toHaveLength(1);
 	});
 
+	it("notifies on a new RSVP after cancellation without duplicating retries", async () => {
+		const hackkit = await createTestHackkit();
+		const actorAuthId = "admin-auth";
+		const authId = "hacker-auth";
+		await seedTestOwner(hackkit, actorAuthId);
+		await setSetting(hackkit, CoreSetting.RsvpOpen, true);
+		await seedApprovedHacker(hackkit, authId);
+		const cancel = () =>
+			hackkit.rsvp.cancel({ actorAuthId, targetAuthId: authId });
+		await expect(cancel()).rejects.toMatchObject({ code: "NOT_FOUND" });
+		await hackkit.rsvp.confirm({ authId });
+		const cancelled = await cancel();
+		expect(await cancel()).toEqual(cancelled);
+		await hackkit.rsvp.confirm({ authId });
+		await hackkit.rsvp.confirm({ authId });
+		const messages = await hackkit.notifications.listIntents({
+			kind: CoreNotificationKind.RsvpConfirmed,
+		});
+		expect(messages).toHaveLength(2);
+	});
+
 	it("lets admins cancel and promote waitlisted RSVPs", async () => {
 		const hackkit = await createTestHackkit();
 		await seedTestOwner(hackkit, "admin-auth");
@@ -145,5 +166,48 @@ describe("RSVP", () => {
 				kind: CoreNotificationKind.RsvpPromoted,
 			}),
 		).resolves.toHaveLength(1);
+	});
+});
+
+it("keeps waitlist order across repeated corrections, cancellations and promotion", async () => {
+	const hackkit = await createTestHackkit();
+	const actorAuthId = "owner-auth";
+	await seedTestOwner(hackkit);
+	await hackkit.settings.setMany({
+		actorAuthId,
+		values: [
+			{ key: CoreSetting.RsvpOpen, value: true },
+			{ key: CoreSetting.RsvpLimit, value: 1 },
+			{ key: CoreSetting.RsvpWaitlistEnabled, value: true },
+		],
+	});
+	for (const authId of ["a", "b", "c", "d", "e"]) {
+		await seedApprovedHacker(hackkit, authId);
+		await hackkit.rsvp.confirm({ authId });
+	}
+	await expect(
+		hackkit.rsvp.setStatus({
+			actorAuthId,
+			targetAuthId: "b",
+			status: "waitlisted",
+		}),
+	).resolves.toMatchObject({ waitlistPosition: 1 });
+	await hackkit.rsvp.cancel({ actorAuthId, targetAuthId: "c" });
+	await expect(hackkit.rsvp.getRsvp("d")).resolves.toMatchObject({
+		waitlistPosition: 2,
+	});
+	await expect(hackkit.rsvp.getRsvp("e")).resolves.toMatchObject({
+		waitlistPosition: 3,
+	});
+	await hackkit.rsvp.cancel({ actorAuthId, targetAuthId: "a" });
+	await expect(hackkit.rsvp.promote({ actorAuthId })).resolves.toMatchObject({
+		authId: "b",
+	});
+	await expect(hackkit.rsvp.getRsvp("d")).resolves.toMatchObject({
+		waitlistPosition: 1,
+	});
+	await expect(hackkit.rsvp.getSummary()).resolves.toMatchObject({
+		confirmedCount: 1,
+		waitlistedCount: 2,
 	});
 });

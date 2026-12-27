@@ -6,17 +6,23 @@ description: "Run package checks and integration suites against actual templates
 ## Package checks
 
 ```sh
-corepack pnpm test
-corepack pnpm typecheck
+pnpm check
+pnpm typecheck
+pnpm peers check
+pnpm audit
 ```
 
-Focused tests live beside the libraries. Repository integration tests live in `e2e`, which runs the actual templates rather than maintaining a separate test application.
+`pnpm check` runs the formatter check, ESLint, package type checks, and unit tests. The workspace type check also covers the applications and integration tests. Run `pnpm test:distribution` to install and build both starters outside the workspace.
+
+## Measure database work
+
+Run `pnpm bench:core` to seed an in-memory SQLite database with 250 accounts and report statement counts and timings. To change the size, build the packages and run `node packages/core/benchmark.mjs 1000`. Repeated reads use fresh request scopes. The waitlist cancellation runs once because it changes the fixture. Compare statement counts across runs. Timings depend on the machine and database.
 
 ## End-to-end checks
 
 ```sh
-corepack pnpm --filter @hackkit/e2e exec playwright install chromium
-corepack pnpm test:e2e
+pnpm --filter @hackkit/e2e exec playwright install chromium
+pnpm test:e2e
 ```
 
 The runner builds libraries, synchronizes plugins, checks generated-file drift, typechecks, generates temporary migration histories, prepares and checks disposable build databases, and builds both templates once. Runtime fixtures use fresh databases and uploads. They do not reuse developer `.env` values or databases.

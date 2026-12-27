@@ -1,5 +1,6 @@
 import type * as React from "react";
 import type { Event } from "@hackkit/core/client";
+import { LocalDateTime } from "./local-date-time";
 import { cn } from "../lib/cn";
 
 export type PublicShellLink = {
@@ -83,16 +84,6 @@ export type ScheduleDetailProps = {
 	actions?: PublicShellLink[];
 	className?: string;
 };
-
-function formatEventDateTime(value: Date): string {
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "long",
-		month: "long",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	}).format(value);
-}
 
 function renderLink(link: PublicShellLink, className: string) {
 	return (
@@ -296,7 +287,7 @@ export function PublicHelpPage({
 				<section className="grid gap-4 md:grid-cols-2">
 					{contacts.map((contact) => (
 						<a
-							key={contact.href}
+							key={`${contact.href}-${contact.label}`}
 							href={contact.href}
 							target={contact.external ? "_blank" : undefined}
 							rel={contact.external ? "noreferrer" : undefined}
@@ -430,7 +421,7 @@ export function ParticipantDashboard({
 						<div className="mt-4 grid gap-3 sm:grid-cols-2">
 							{resourceLinks.map((resource) => (
 								<a
-									key={resource.href}
+									key={`${resource.href}-${resource.label}`}
 									href={resource.href}
 									target={
 										resource.external ? "_blank" : undefined
@@ -489,8 +480,10 @@ export function ScheduleDetail({
 							{event.title}
 						</h1>
 						<p className="mt-3 text-muted-foreground">
-							{formatEventDateTime(event.startTime)} to{" "}
-							{formatEventDateTime(event.endTime)}
+							<LocalDateTime
+								value={event.startTime}
+								end={event.endTime}
+							/>
 						</p>
 					</div>
 				</div>

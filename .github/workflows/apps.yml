@@ -1,5 +1,8 @@
 name: Demo and documentation
 
+permissions:
+    contents: read
+
 on:
     pull_request:
         paths:

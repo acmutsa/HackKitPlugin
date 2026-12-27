@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { registerHackerSchema } from "../schemas";
+import { registerHackerSchema, storedFileReferenceSchema } from "../schemas";
 
 const base = {
 	userId: "hacker-auth",
@@ -17,5 +17,20 @@ describe("registerHackerSchema resumeUrl", () => {
 			resumeUrl: "/api/files/view?key=resumes%2Fabc.pdf",
 		});
 		expect(result.success).toBe(true);
+	});
+	it("accepts web addresses and keeps relative references on this site", () => {
+		expect(
+			storedFileReferenceSchema.safeParse("https://example.org/r.pdf")
+				.success,
+		).toBe(true);
+		expect(
+			storedFileReferenceSchema.safeParse("//example.org/r.pdf").success,
+		).toBe(false);
+		expect(
+			registerHackerSchema.safeParse({
+				...base,
+				personalWebsiteUrl: "mailto:hello@example.org",
+			}).success,
+		).toBe(false);
 	});
 });

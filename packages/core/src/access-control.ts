@@ -1,5 +1,5 @@
 import { HackKitError } from "./errors";
-import { CorePermission, hasPermission, hasSuperAdmin } from "./permissions";
+import { hasPermission, hasSuperAdmin } from "./permissions";
 import type { AuthId, PermissionKey, Role, User } from "./types";
 
 export type AccessPrincipal = {
@@ -23,18 +23,13 @@ export function createAccessControl(deps: AccessControlDeps) {
 		return { user, role: await getRoleOrThrow(user.roleId) };
 	}
 
-	function principalCanBypassHierarchy(principal: AccessPrincipal): boolean {
-		return hasSuperAdmin(principal.role.permissions);
-	}
-
 	function principalOutranks(
 		principal: AccessPrincipal,
 		role: Role,
 	): boolean {
-		return (
-			principalCanBypassHierarchy(principal) ||
-			principal.role.position < role.position
-		);
+		if (hasSuperAdmin(principal.role.permissions)) return true;
+		if (hasSuperAdmin(role.permissions)) return false;
+		return principal.role.position < role.position;
 	}
 
 	return {
@@ -77,16 +72,15 @@ export function createAccessControl(deps: AccessControlDeps) {
 			principal: AccessPrincipal,
 			permissions: PermissionKey[],
 		): void {
-			const includesSuperAdmin = permissions.includes(
-				CorePermission.SuperAdmin,
-			);
 			if (
-				includesSuperAdmin &&
-				!hasSuperAdmin(principal.role.permissions)
+				permissions.some(
+					(permission) =>
+						!hasPermission(principal.role.permissions, permission),
+				)
 			) {
 				throw new HackKitError(
 					"FORBIDDEN",
-					"Only a super admin can grant or remove super admin permission.",
+					"You can only grant permissions you have.",
 				);
 			}
 		},

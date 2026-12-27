@@ -9,7 +9,6 @@ import {
 	CoreSetting,
 	coreModels,
 	seedRoles,
-	type HackKit,
 } from "@hackkit/core";
 
 const redirectMock = vi.hoisted(() =>

@@ -10,9 +10,9 @@ export type HackkitClientOptions = Pick<
 >;
 
 /** Native better-call path inference. Endpoint imports are erased from the browser bundle. */
-export function createHackkitClient<TEndpoints extends HttpEndpoints = {}>(
-	options: HackkitClientOptions = {},
-) {
+export function createHackkitClient<
+	TEndpoints extends HttpEndpoints = Record<never, never>,
+>(options: HackkitClientOptions = {}) {
 	const httpOptions = {
 		baseURL: "/api/hackkit",
 		credentials: "same-origin" as const,
@@ -25,5 +25,7 @@ export function createHackkitClient<TEndpoints extends HttpEndpoints = {}>(
 		{ options },
 	);
 }
-export type HackkitClient = ReturnType<typeof createHackkitClient<{}>>;
+export type HackkitClient = ReturnType<
+	typeof createHackkitClient<Record<never, never>>
+>;
 export type { ApiResult, ApiError, ApiErrorCode, Wire } from "./http-contract";

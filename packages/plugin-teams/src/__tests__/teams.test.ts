@@ -122,6 +122,9 @@ describe("teams plugin", () => {
 			hackTag: "member",
 		});
 
+		expect(await teams.listPendingInvites("member-auth")).toMatchObject([
+			{ id: invite.id, team: { id: team.id } },
+		]);
 		const listed = await teams.listTeamInvites({
 			actorAuthId: "owner-auth",
 			teamId: team.id,
@@ -141,6 +144,10 @@ describe("teams plugin", () => {
 
 		const memberTeam = await teams.getTeamForAuthId("member-auth");
 		expect(memberTeam?.id).toBe(team.id);
+		expect(
+			memberTeam?.members.map((member) => member.user.hackTag).sort(),
+		).toEqual(["member", "owner"]);
+		expect(await teams.listPendingInvites("member-auth")).toEqual([]);
 
 		await expect(
 			teams.createTeam({

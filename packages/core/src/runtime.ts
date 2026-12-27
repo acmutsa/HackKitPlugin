@@ -12,7 +12,7 @@ import {
 } from "./plugins";
 import { createHackKitAuth, type HackKitAuthOptions } from "./mikro/auth";
 import {
-	createOrmOptions,
+	ormOptionsForRegistry,
 	type CreateOrmOptionsInput,
 	type HackKitDriver,
 } from "./mikro/options";
@@ -53,7 +53,7 @@ export async function initializeHackkit<
 		...options,
 		registry,
 	});
-	const orm = await MikroORM.init(createOrmOptions(options));
+	const orm = await MikroORM.init(ormOptionsForRegistry(options, registry));
 	let auth: ReturnType<typeof createHackKitAuth>;
 	try {
 		const logger = createLogger(options.logger);

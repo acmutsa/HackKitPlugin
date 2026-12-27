@@ -5,6 +5,16 @@ description: "Enable optional features through the application registry."
 
 Full demonstrates the Teams, Discord, and email notification plugins. Minimal has an empty plugin registry.
 
+## Change the plugin list
+
+Run `pnpm exec hackkit plugin add teams` from a standalone app to install Teams and generate its routes. Add links to `/teams` and `/invites` in the app navigation. Discord and email require options. See the full starter’s `hackkit.config.ts` for provider examples.
+
+Use `pnpm exec hackkit plugin remove teams` to remove the plugin and its generated routes. The CLI keeps dependencies that the config still references, such as permission constants. Review those references and run `pnpm install` after dependency changes.
+
+The editor supports a literal `plugins` array in the default export. For computed configs, edit the array yourself and run `pnpm plugin:sync`. Sync leaves matching files alone and stops if it would overwrite local edits. Move custom code out of generated routes before syncing.
+
+After removing routes, run `pnpm typecheck` to check the app source. Run `pnpm build` to regenerate and validate Next.js route types.
+
 ## Synchronize after configuration changes
 
 ```sh
@@ -20,6 +30,8 @@ Participants can create teams, invite another registered participant by HackTag,
 ## Discord
 
 The Discord plugin supports verification and role synchronization. The full production example requires its bot configuration. A local or demo application can omit the provider, but must describe that limitation in its UI.
+
+Configure the HTTP provider with the bot's final endpoint. It sends a POST with a bearer token and a 15-second timeout. The bot must return a successful status with an empty body or a JSON object. If the object includes `success`, set it to `true`. Redirects, malformed replies, and failed syncs leave the Discord account linked so the participant can retry.
 
 ## Email notifications
 

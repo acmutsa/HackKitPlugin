@@ -1,4 +1,4 @@
-import { EventAdminForm, toDateTimeLocalValue } from "@hackkit/ui";
+import { EventAdminForm } from "@hackkit/ui";
 import { CorePermission } from "@hackkit/core";
 import { getHackkit, getPageGuards } from "@/lib/runtime";
 
@@ -8,6 +8,8 @@ export default async function NewEventPage() {
 	const pageGuards = await getPageGuards();
 	await pageGuards.requirePermission(CorePermission.EventsCreate);
 	const hackkit = await getHackkit();
+	const start = new Date();
+	start.setUTCSeconds(0, 0);
 
 	return (
 		<main className="min-h-screen px-6 py-10">
@@ -16,10 +18,10 @@ export default async function NewEventPage() {
 				<EventAdminForm
 					eventTypes={hackkit.events.options}
 					defaultValues={{
-						startTime: toDateTimeLocalValue(new Date()),
-						endTime: toDateTimeLocalValue(
-							new Date(Date.now() + 60 * 60 * 1000),
-						),
+						startTime: start.toISOString(),
+						endTime: new Date(
+							start.getTime() + 60 * 60 * 1000,
+						).toISOString(),
 					}}
 					submitLabel="Create event"
 				/>

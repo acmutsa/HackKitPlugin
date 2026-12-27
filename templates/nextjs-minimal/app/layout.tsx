@@ -34,18 +34,27 @@ export default function RootLayout({
 				<Providers>
 					<AppBar />
 					{children}
-					<footer className={styles.footer}>
-						<div className={`${styles.wrap} ${styles.resources}`}>
-							<p>{footer.notice}</p>
-							<nav aria-label="Resources">
-								{footer.links.map((link) => (
-									<Link key={link.href} href={link.href}>
-										{link.label}
-									</Link>
-								))}
-							</nav>
-						</div>
-					</footer>
+					{(footer.notice || footer.links.length > 0) && (
+						<footer className={styles.footer}>
+							<div
+								className={`${styles.wrap} ${styles.resources}`}
+							>
+								{footer.notice && <p>{footer.notice}</p>}
+								{footer.links.length > 0 && (
+									<nav aria-label="Resources">
+										{footer.links.map((link) => (
+											<Link
+												key={link.href}
+												href={link.href}
+											>
+												{link.label}
+											</Link>
+										))}
+									</nav>
+								)}
+							</div>
+						</footer>
+					)}
 				</Providers>
 			</body>
 		</html>

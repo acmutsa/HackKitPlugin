@@ -105,6 +105,27 @@ describe("registerHacker onboarding side effects", () => {
 		);
 	});
 
+	it("keeps an explicitly assigned organizer role when the organizer also competes", async () => {
+		const hackkit = await createTestHackkit({
+			defaultCompetitorRoleId: "core.participant",
+		});
+		await seedTestOwner(hackkit, "admin-auth");
+		await seedParticipantRole(hackkit);
+		await seedUserWithData(hackkit);
+		await hackkit.roles.assignRoleToUser({
+			actorAuthId: "admin-auth",
+			targetAuthId: "hacker-auth",
+			roleId: "core.owner",
+		});
+
+		await registerHacker(hackkit);
+
+		expect(await hackkit.users.getUser("hacker-auth")).toMatchObject({
+			roleId: "core.owner",
+			isApproved: true,
+		});
+	});
+
 	it("persists app-relative stored file references as resumeUrl", async () => {
 		const hackkit = await createTestHackkit({
 			defaultCompetitorRoleId: "core.participant",
@@ -223,6 +244,19 @@ describe("registerHacker onboarding side effects", () => {
 			approved: true,
 		});
 
+		// Approving a non-competing organizer does not consume another place.
+		await hackkit.users.approveUser({
+			actorAuthId: "admin-auth",
+			targetAuthId: "admin-auth",
+			approved: true,
+		});
+		expect(
+			await hackkit.settings.getLimitUsage({ actorAuthId: "admin-auth" }),
+		).toEqual({
+			[CoreSetting.MaximumRegistrations]: 2,
+			[CoreSetting.HackathonCapacity]: 1,
+			[CoreSetting.RsvpLimit]: 0,
+		});
 		await expect(
 			hackkit.users.approveUser({
 				actorAuthId: "admin-auth",

@@ -4,9 +4,11 @@ import {
 	defaultUserDataOptions,
 } from "./user-data-options";
 
-export const permissionKeySchema = z
-	.string()
-	.regex(/^[a-z0-9_-]+\.[a-z0-9_.-]+$/);
+export const permissionKeySchema = z.templateLiteral([
+	z.string().regex(/^[a-z0-9_-]+$/),
+	".",
+	z.string().regex(/^[a-zA-Z0-9_.-]+$/),
+]);
 export const authIdSchema = z.string().min(1);
 export const roleIdSchema = z.string().min(1);
 export const hackTagSchema = z
@@ -16,20 +18,24 @@ export const hackTagSchema = z
 	.regex(/^[a-zA-Z0-9_-]+$/)
 	.transform((value) => value.toLowerCase());
 
+export const webUrlSchema = z.url({
+	protocol: /^https?$/,
+	error: "Enter an HTTP or HTTPS address.",
+});
+
+/** Existing absolute web URLs and same-site file references (ADR 0011). */
+export const storedFileReferenceSchema = z.union([
+	webUrlSchema,
+	z.string().regex(/^\/(?!\/)[^\s\\]+$/),
+]);
+
+// An empty input clears a field. Omitting it preserves the stored value.
+const profileLink = webUrlSchema.or(z.literal("")).optional();
+
 export const updateUserProfileSchema = z.object({
 	authId: authIdSchema,
 	name: z.string().trim().min(1).max(200).optional(),
-	image: z
-		.union([
-			z.string().url(),
-			z
-				.string()
-				.min(1)
-				.regex(/^\/\S+$/),
-			z.literal(""),
-		])
-		.optional()
-		.transform((value) => (value === "" ? undefined : value)),
+	image: storedFileReferenceSchema.or(z.literal("")).optional(),
 	hackTag: hackTagSchema.optional(),
 	bio: z.string().max(500).optional(),
 	pronouns: z.string().max(40).optional(),
@@ -48,15 +54,6 @@ export const completeUserDataSchema = createCompleteUserDataSchema(
 );
 export type CompleteUserDataInput = z.input<typeof completeUserDataSchema>;
 
-/** App-relative stored file reference or absolute URL (ADR 0011). */
-export const storedFileReferenceSchema = z.union([
-	z.string().url(),
-	z
-		.string()
-		.min(1)
-		.regex(/^\/\S+$/),
-]);
-
 export const registerHackerSchema = z.object({
 	userId: authIdSchema,
 	university: z.string().min(1),
@@ -66,9 +63,9 @@ export const registerHackerSchema = z.object({
 	hackathonsAttended: z.number().int().nonnegative(),
 	softwareExperience: z.string().min(1),
 	heardFrom: z.string().optional(),
-	githubUrl: z.string().url().optional(),
-	linkedInUrl: z.string().url().optional(),
-	personalWebsiteUrl: z.string().url().optional(),
+	githubUrl: profileLink,
+	linkedInUrl: profileLink,
+	personalWebsiteUrl: profileLink,
 	resumeUrl: storedFileReferenceSchema.optional(),
 	group: z.string().optional(),
 });
@@ -77,7 +74,7 @@ export const actorSchema = z.object({ actorAuthId: authIdSchema });
 
 export const createRoleSchema = actorSchema.extend({
 	id: roleIdSchema.optional(),
-	name: z.string().min(1).max(50),
+	name: z.string().trim().min(1).max(50),
 	position: z.number().int().nonnegative(),
 	permissions: z.array(permissionKeySchema),
 	color: z.string().optional(),
@@ -85,10 +82,10 @@ export const createRoleSchema = actorSchema.extend({
 
 export const updateRoleSchema = actorSchema.extend({
 	roleId: roleIdSchema,
-	name: z.string().min(1).max(50).optional(),
+	name: z.string().trim().min(1).max(50).optional(),
 	position: z.number().int().nonnegative().optional(),
 	permissions: z.array(permissionKeySchema).optional(),
-	color: z.string().optional(),
+	color: z.string().nullish(),
 });
 
 export const deleteRoleSchema = actorSchema.extend({ roleId: roleIdSchema });

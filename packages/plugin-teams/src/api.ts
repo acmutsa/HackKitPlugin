@@ -1,4 +1,4 @@
-import { wrap } from "@mikro-orm/core";
+import { wrap, serialize } from "@mikro-orm/core";
 import { coreModels, HackKitError, withOperationLock } from "@hackkit/core";
 import type { AuthId, User } from "@hackkit/core";
 import type { HackKitPluginContext } from "@hackkit/core";
@@ -86,13 +86,25 @@ async function assertTeamHasRoom(
 		TeamsSetting.MaximumTeamSize,
 	);
 	if (typeof maximumTeamSize !== "number" || maximumTeamSize === 0) return;
-	const members = await context.em.find(teamsModels.member, { teamId });
-	if (members.length >= maximumTeamSize) {
+	const count = await context.em.count(teamsModels.member, { teamId });
+	if (count >= maximumTeamSize) {
 		throw new HackKitError(
 			"INVALID_OPERATION",
 			"Maximum team size has been reached.",
 		);
 	}
+}
+
+async function usersById(context: HackKitPluginContext, ids: AuthId[]) {
+	const users = new Map<AuthId, User>();
+	const uniqueIds = [...new Set(ids)];
+	for (let start = 0; start < uniqueIds.length; start += 500) {
+		const rows = await context.em.find(coreModels.user, {
+			id: { $in: uniqueIds.slice(start, start + 500) },
+		});
+		for (const user of serialize(rows)) users.set(user.id, user);
+	}
+	return users;
 }
 
 async function hydrateTeam(
@@ -104,19 +116,22 @@ async function hydrateTeam(
 		{ teamId: team.id },
 		{ orderBy: { joinedAt: "asc" } },
 	);
-	const users = await Promise.all(
-		members.map(async (member) => {
-			const user = await context.getUser(member.authId);
-			if (!user) {
+	const users = await usersById(
+		context,
+		members.map((member) => member.authId),
+	);
+	return {
+		...wrap(team).toObject(),
+		members: serialize(members).map((member) => {
+			const user = users.get(member.authId);
+			if (!user)
 				throw new HackKitError(
 					"NOT_FOUND",
 					"Team member user not found.",
 				);
-			}
-			return { ...wrap(member).toObject(), user };
+			return { ...member, user };
 		}),
-	);
-	return { ...wrap(team).toObject(), members: users };
+	};
 }
 
 export function createTeamsApi(context: HackKitPluginContext) {
@@ -163,13 +178,11 @@ export function createTeamsApi(context: HackKitPluginContext) {
 					ownerAuthId: input.actorAuthId,
 				});
 				await em.flush();
-				{
-					em.create(teamsModels.member, {
-						teamId: team.id,
-						authId: input.actorAuthId,
-					});
-					await em.flush();
-				}
+				em.create(teamsModels.member, {
+					teamId: team.id,
+					authId: input.actorAuthId,
+				});
+				await em.flush();
 				return hydrateTeam(context, team);
 			});
 		},
@@ -214,15 +227,13 @@ export function createTeamsApi(context: HackKitPluginContext) {
 					);
 				}
 
-				{
-					const created = em.create(teamsModels.invite, {
-						teamId: input.teamId,
-						inviteeAuthId,
-						status: "pending",
-					});
-					await em.flush();
-					return wrap(created).toObject();
-				}
+				const created = em.create(teamsModels.invite, {
+					teamId: input.teamId,
+					inviteeAuthId,
+					status: "pending",
+				});
+				await em.flush();
+				return serialize(created);
 			});
 		},
 
@@ -252,18 +263,9 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				}
 
 				if (!input.accept) {
-					const updated = await em.findOne(teamsModels.invite, {
-						id: invite.id,
-					});
-					if (updated) {
-						em.assign(
-							updated,
-							{ status: "declined" },
-							{ ignoreUndefined: true },
-						);
-						await em.flush();
-					}
-					return wrap(updated ?? invite).toObject();
+					invite.status = "declined";
+					await em.flush();
+					return serialize(invite);
 				}
 
 				await requireHacker(
@@ -274,25 +276,12 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				await assertNotOnTeam(context, input.actorAuthId);
 
 				await assertTeamHasRoom(context, invite.teamId);
-				{
-					em.create(teamsModels.member, {
-						teamId: invite.teamId,
-						authId: input.actorAuthId,
-					});
-					await em.flush();
-				}
-				{
-					const updatedRows = await em.find(teamsModels.invite, {
-						id: invite.id,
-					});
-					for (const row of updatedRows)
-						em.assign(
-							row,
-							{ status: "accepted" },
-							{ ignoreUndefined: true },
-						);
-					await em.flush();
-				}
+				em.create(teamsModels.member, {
+					teamId: invite.teamId,
+					authId: input.actorAuthId,
+				});
+				invite.status = "accepted";
+				await em.flush();
 				const team = await getTeamOrThrow(context, invite.teamId);
 				return hydrateTeam(context, team);
 			});
@@ -375,14 +364,19 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				{ inviteeAuthId: authId, status: "pending" },
 				{ orderBy: { createdAt: "desc" } },
 			);
-			return Promise.all(
-				invites.map(async (invite) => ({
-					...wrap(invite).toObject(),
-					team: wrap(
-						await getTeamOrThrow(context, invite.teamId),
-					).toObject(),
-				})),
+			if (!invites.length) return [];
+			const teams = await em.find(teamsModels.team, {
+				id: { $in: invites.map((invite) => invite.teamId) },
+			});
+			const byId = new Map(
+				serialize(teams).map((team) => [team.id, team]),
 			);
+			return serialize(invites).map((invite) => {
+				const team = byId.get(invite.teamId);
+				if (!team)
+					throw new HackKitError("NOT_FOUND", "Team not found.");
+				return { ...invite, team };
+			});
 		},
 
 		async listTeamInvites(input: {
@@ -401,18 +395,19 @@ export function createTeamsApi(context: HackKitPluginContext) {
 				{ teamId: input.teamId },
 				{ orderBy: { createdAt: "desc" } },
 			);
-			return Promise.all(
-				invites.map(async (invite) => {
-					const invitee = await context.getUser(invite.inviteeAuthId);
-					if (!invitee) {
-						throw new HackKitError(
-							"NOT_FOUND",
-							"Invited user not found.",
-						);
-					}
-					return { ...wrap(invite).toObject(), invitee };
-				}),
+			const users = await usersById(
+				context,
+				invites.map((invite) => invite.inviteeAuthId),
 			);
+			return serialize(invites).map((invite) => {
+				const invitee = users.get(invite.inviteeAuthId);
+				if (!invitee)
+					throw new HackKitError(
+						"NOT_FOUND",
+						"Invited user not found.",
+					);
+				return { ...invite, invitee };
+			});
 		},
 
 		models: teamsModels,

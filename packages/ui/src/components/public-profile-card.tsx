@@ -36,7 +36,6 @@ export function PublicProfileCard({
 		<Card className={cn("w-full max-w-4xl", className)}>
 			<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center">
 				{user.image ? (
-					// eslint-disable-next-line @next/next/no-img-element
 					<img
 						src={user.image}
 						alt=""

@@ -7,7 +7,6 @@ import { SqliteDriver } from "@mikro-orm/sqlite";
 import { LibSqlDriver } from "@mikro-orm/libsql";
 import { MySqlDriver } from "@mikro-orm/mysql";
 import { PostgreSqlDriver } from "@mikro-orm/postgresql";
-import { runDatabaseCommand } from "../../templates/nextjs-full/scripts/database";
 import {
 	HackKitUser,
 	AuthSession,
@@ -21,7 +20,10 @@ import {
 import { teamsModels } from "@hackkit/plugin-teams";
 import { discordModels } from "@hackkit/plugin-discord";
 import appConfig from "../../templates/nextjs-full/hackkit.config";
-import { verifyMigrationUpgrade } from "./migration-workflow";
+import {
+	createDatabaseRunner,
+	verifyMigrationUpgrade,
+} from "./migration-workflow";
 import { verifyProfileConcurrency } from "./profile-concurrency";
 
 const externalTargets = [
@@ -102,6 +104,7 @@ for (const target of targets) {
 					logger: { disabled: true },
 				};
 				try {
+					const runDatabaseCommand = createDatabaseRunner(directory);
 					await runDatabaseCommand(config, {
 						command: "generate",
 						name: "initial",
@@ -192,10 +195,24 @@ for (const target of targets) {
 						);
 						owner.roleId = "core.owner";
 						await ownerScope.em.flush();
-						await ownerScope.hackkit.settings.set({
+						await expect(
+							ownerScope.hackkit.users.banUser({
+								actorAuthId: ownerId,
+								targetAuthId: ownerId,
+							}),
+						).rejects.toMatchObject({ code: "INVALID_OPERATION" });
+						await ownerScope.hackkit.settings.setMany({
 							actorAuthId: ownerId,
-							key: CoreSetting.MaximumRegistrations,
-							value: 1,
+							values: [
+								{
+									key: CoreSetting.MaximumRegistrations,
+									value: 1,
+								},
+								{
+									key: CoreSetting.HackathonCapacity,
+									value: 1,
+								},
+							],
 						});
 						const ids = [];
 						for (const name of ["One", "Two"]) {
@@ -250,7 +267,39 @@ for (const target of targets) {
 							.em.findOneOrFail(coreModels.hacker, {
 								userId: { $in: ids },
 							});
+						const admin = ownerScope.hackkit.admin;
+						expect(
+							await admin.getOverview({ actorAuthId: ownerId }),
+						).toMatchObject({
+							totalHackers: 1,
+							approvedUsers: 1,
+							bannedUsers: 0,
+						});
+						const owners = await admin.listUsersPage({
+							actorAuthId: ownerId,
+							query: "OWNER@",
+						});
+						expect(owners.total).toBe(1);
+						expect(owners.users[0]).toMatchObject({
+							user: { id: ownerId },
+							role: { id: "core.owner" },
+						});
 						const participant = core.createScope(hacker.userId);
+						const queueWelcome = (source: string) =>
+							core
+								.createScope()
+								.hackkit.notifications.queueIntent({
+									kind: "example.welcome",
+									recipientAuthId: hacker.userId,
+									idempotencyKey: `welcome:${hacker.userId}`,
+									payload: { source },
+								});
+						const [welcome, duplicate] = await Promise.all([
+							queueWelcome("registration"),
+							queueWelcome("retry"),
+						]);
+						expect(duplicate).toEqual(welcome);
+						expect(welcome.recipientAuthId).toBe(hacker.userId);
 						const profile = await participant.hackkit.users.getUser(
 							hacker.userId,
 						);
@@ -348,6 +397,29 @@ for (const target of targets) {
 								);
 							}),
 						).rejects.toThrow();
+						// Exercise the ordered waitlist update with this driver's identifier quoting.
+						const queue = core.createScope();
+						for (const [index, authId] of ids.entries()) {
+							queue.em.create(coreModels.rsvp, {
+								authId,
+								status: "waitlisted",
+								waitlistPosition: index + 1,
+							});
+						}
+						await queue.em.flush();
+						await queue.hackkit.rsvp.cancel({
+							actorAuthId: ownerId,
+							targetAuthId: ids[0],
+						});
+						expect(
+							await core
+								.createScope()
+								.hackkit.rsvp.getRsvp(ids[1]),
+						).toMatchObject({
+							status: "waitlisted",
+							waitlistPosition: 1,
+						});
+
 						const cleanup = core.createScope().em;
 						cleanup.create(discordModels.member, {
 							authId: hacker.userId,
@@ -396,6 +468,7 @@ for (const target of targets) {
 							0,
 						);
 						expect(await deleted.count(coreModels.hacker)).toBe(0);
+						expect(await deleted.count(coreModels.rsvp)).toBe(0);
 						expect(await deleted.count(teamsModels.team)).toBe(0);
 						expect(await deleted.count(teamsModels.member)).toBe(0);
 						expect(await deleted.count(discordModels.member)).toBe(

@@ -51,6 +51,7 @@ await pnpm([
 	"turbo",
 	"run",
 	"build",
+	"--output-logs=errors-only",
 	"--filter=@hackkit/template-nextjs-full^...",
 	"--filter=@hackkit/template-nextjs-minimal^...",
 ]);
@@ -80,10 +81,11 @@ try {
 	if (suite !== "db") {
 		for (const { template, options } of targets) {
 			await prepareMigrationDirectory(join(buildDirectory, template.id));
-			await pnpm(["db:generate", "--name", "initial"], options);
-			await pnpm(["db:migrate"], options);
-			await pnpm(["db:check"], options);
-			await pnpm(["db:seed"], options);
+			const db = { ...options, quiet: true };
+			await pnpm(["db:generate", "--name", "initial"], db);
+			await pnpm(["db:migrate"], db);
+			await pnpm(["db:check"], db);
+			await pnpm(["db:seed"], db);
 			await pnpm(["build"], options);
 		}
 	}

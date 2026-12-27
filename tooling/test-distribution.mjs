@@ -129,8 +129,9 @@ async function archive(template) {
 	await mkdir(vendor);
 	const overrides = ["overrides:"];
 	const manifest = await readJson(join(app, "package.json"));
-	for (const [pkg, file] of tarballs) {
+	for (const pkg of packages) {
 		if (!manifest.dependencies[pkg]) continue;
+		const file = tarballs.get(pkg);
 		await writeFile(join(vendor, file), registry.get(file));
 		overrides.push('  "' + pkg + '": "file:vendor/' + file + '"');
 	}
@@ -247,14 +248,64 @@ async function verify(template) {
 		...productionEnv,
 		NPM_CONFIG_USERCONFIG: config,
 	});
-	const css = join(app, ".next/static/css");
+	const css = join(app, ".next/static");
 	const styles = await Promise.all(
-		(await readdir(css)).map((file) => readFile(join(css, file), "utf8")),
+		(await readdir(css, { recursive: true }))
+			.filter((file) => file.endsWith(".css"))
+			.map((file) => readFile(join(css, file), "utf8")),
 	);
 	assert.ok(
 		styles.some((sheet) => sheet.includes(".ring-offset-background")),
 		"Tailwind missed the packaged UI",
 	);
+	// Exercise the installed editor against real starter imports and nested options.
+	if (template.id === "minimal") {
+		// A handwritten .js route conflicts with the plugin's .tsx page. Neither
+		// the config nor the dependency lock should change after a failed add.
+		const conflict = join(app, "app/teams/page.js");
+		await mkdir(join(app, "app/teams"), { recursive: true });
+		await writeFile(conflict, "export default function LocalTeam() {}");
+		const inputs = [
+			"pnpm-lock.yaml",
+			"package.json",
+			"hackkit.config.ts",
+			"hackkit.lock",
+		];
+		const snapshot = () =>
+			Promise.all(
+				inputs.map((file) => readFile(join(app, file), "utf8")),
+			);
+		const before = await snapshot();
+		await assert.rejects(
+			exec(cli, ["plugin", "add", "teams"], { cwd: app, env }),
+			/conflicts with 'app\/teams\/page.js'/,
+		);
+		assert.deepEqual(await snapshot(), before);
+		await rm(conflict);
+		await run(app, cli, ["plugin", "add", "teams"]);
+		assert.deepEqual(
+			(await readJson(join(app, "hackkit.lock"))).plugins.map(
+				(plugin) => plugin.id,
+			),
+			["teams"],
+		);
+		await run(app, "pnpm", ["typecheck"]);
+		await run(app, cli, ["plugin", "remove", "teams"]);
+		await run(app, "pnpm", ["install", "--frozen-lockfile"]);
+		assert.equal(
+			(await readJson(join(app, "hackkit.lock"))).plugins.length,
+			0,
+		);
+	} else {
+		await run(app, cli, ["plugin", "remove", "discord"]);
+		assert.deepEqual(
+			(await readJson(join(app, "hackkit.lock"))).plugins.map(
+				(plugin) => plugin.id,
+			),
+			["teams", "notificationsEmail"],
+		);
+		await run(app, "pnpm", ["typecheck"]);
+	}
 	console.log(template.id + " passed");
 }
 try {
@@ -263,7 +314,12 @@ try {
 	);
 	const url = "http://127.0.0.1:" + server.address().port + "/";
 	await writeFile(config, "@hackkit:registry=" + url + "\n");
-	for (const name of packages) await pack(name, url);
+	// Pack in small batches to bound the number of pnpm subprocesses.
+	for (let index = 0; index < packages.length; index += 3) {
+		await Promise.all(
+			packages.slice(index, index + 3).map((name) => pack(name, url)),
+		);
+	}
 	await mkdir(runner);
 	await writeFile(
 		join(runner, "package.json"),

@@ -33,6 +33,31 @@ export type AdminUserRecord = {
 	ban: UserBan | null;
 };
 
+export type AdminUserSummary = {
+	user: Pick<
+		User,
+		| "id"
+		| "name"
+		| "email"
+		| "hackTag"
+		| "isApproved"
+		| "createdAt"
+		| "checkedInAt"
+	>;
+	role: Pick<Role, "name"> | null;
+	hacker: Pick<Hacker, "userId"> | null;
+	ban: Pick<UserBan, "authId"> | null;
+	rsvp: Pick<Rsvp, "status" | "waitlistPosition"> | null;
+};
+
+export type AdminUserPage = {
+	users: AdminUserSummary[];
+	page: number;
+	pages: number;
+	query: string;
+	total: number;
+};
+
 export type PublicUserProfile = {
 	user: Pick<
 		User,
@@ -54,7 +79,7 @@ export type PublicUserProfile = {
 		| "linkedInUrl"
 		| "personalWebsiteUrl"
 	> | null;
-	role: Role | null;
+	role: Pick<Role, "name"> | null;
 };
 
 export type AdminOverview = {
@@ -68,6 +93,11 @@ export type AdminOverview = {
 	waitlistedRsvps: number;
 	recentSignups: { date: string; count: number }[];
 	recentUsers: AdminUserRecord[];
+};
+
+/** The dashboard only needs account links, without registration or suspension details. */
+export type AdminOverviewSummary = Omit<AdminOverview, "recentUsers"> & {
+	recentUsers: { user: Pick<User, "id" | "name" | "email"> }[];
 };
 
 export type AdminUserExportRow = {

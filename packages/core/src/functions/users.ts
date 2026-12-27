@@ -1,17 +1,22 @@
+import type { z } from "zod";
 import { serialize } from "@mikro-orm/core";
 import { withOperationLock } from "../mikro/operation";
-import { readUser } from "../mikro/user";
+import { readUser, requireUserEntity } from "../mikro/user";
 import type { HackkitRuntimeContext } from "../hackkit-context";
 import { HackKitError, parseInput } from "../errors";
 import { withDomainLog } from "../domain-log";
 import { coreModels } from "../models";
-import { CorePermission } from "../permissions";
+import { CorePermission, hasSuperAdmin } from "../permissions";
+import { requireRemainingSuperAdmin } from "./roles";
 import type { CompetitorRegistrationPolicy } from "./registration-policy";
 import {
 	approveUserSchema,
 	banUserSchema,
 	checkInUserSchema,
 	claimHackTagSchema,
+	hackTagSchema,
+	storedFileReferenceSchema,
+	webUrlSchema,
 	clearCheckInUserSchema,
 	unbanUserSchema,
 	updateUserProfileSchema,
@@ -23,7 +28,6 @@ export type UsersApiContext = Pick<
 	| "em"
 	| "now"
 	| "logger"
-	| "getUserOrThrow"
 	| "getRoleOrThrow"
 	| "requirePermission"
 	| "assertCanManageRole"
@@ -32,12 +36,16 @@ export type UsersApiContext = Pick<
 	groups: { assignNextGroup(authId: AuthId): Promise<unknown> };
 };
 
+// Older records may predate web-only URL validation.
+function publicLink(value?: string | null) {
+	return value ? (webUrlSchema.safeParse(value).data ?? null) : null;
+}
+
 export function createUsersApi(context: UsersApiContext) {
 	const {
 		em,
 		now,
 		logger,
-		getUserOrThrow,
 		getRoleOrThrow,
 		requirePermission,
 		assertCanManageRole,
@@ -45,35 +53,155 @@ export function createUsersApi(context: UsersApiContext) {
 		groups,
 	} = context;
 
+	async function getUserByHackTag(hackTag: string): Promise<User | null> {
+		const parsedHackTag = parseInput(
+			claimHackTagSchema.shape.hackTag,
+			hackTag,
+		);
+		return readUser(em, { hackTag: parsedHackTag });
+	}
+
+	async function saveProfile(
+		action: "users.claimHackTag" | "users.updateProfile",
+		{ authId, ...patch }: z.output<typeof updateUserProfileSchema>,
+	) {
+		return withOperationLock(em, `profile:${authId}`, () =>
+			withDomainLog(
+				logger,
+				action,
+				{ targetAuthId: authId },
+				async () => {
+					const user = await requireUserEntity(em, authId);
+					if (patch.hackTag && patch.hackTag !== user.hackTag) {
+						const existing = await em.findOne(coreModels.user, {
+							hackTag: patch.hackTag,
+						});
+						if (existing && existing.id !== authId) {
+							throw new HackKitError(
+								"CONFLICT",
+								"HackTag is already claimed.",
+							);
+						}
+					}
+					em.assign(
+						user,
+						{
+							...patch,
+							image: patch.image === "" ? null : patch.image,
+							skills: patch.skills?.map((skill) =>
+								skill.toLowerCase(),
+							),
+							updatedAt: now(),
+						},
+						{ ignoreUndefined: true },
+					);
+					await em.flush();
+					return serialize(user);
+				},
+			),
+		);
+	}
+
+	async function setCheckIn(
+		action: "users.checkIn" | "users.clearCheckIn",
+		{ actorAuthId, targetAuthId }: z.output<typeof checkInUserSchema>,
+	) {
+		return withOperationLock(em, `check-in:${targetAuthId}`, () =>
+			withDomainLog(
+				logger,
+				action,
+				{ actorAuthId, targetAuthId },
+				async () => {
+					await requirePermission(
+						actorAuthId,
+						CorePermission.UsersCheckIn,
+					);
+					const user = await requireUserEntity(em, targetAuthId);
+					const checkingIn = action === "users.checkIn";
+					if (checkingIn && user.checkedInAt)
+						throw new HackKitError(
+							"INVALID_OPERATION",
+							"User is already checked in.",
+						);
+					const timestamp = now();
+					user.checkedInAt = checkingIn ? timestamp : null;
+					user.updatedAt = timestamp;
+					await em.flush();
+					return serialize(user);
+				},
+			),
+		);
+	}
+
+	async function requireManageUser(
+		actorAuthId: AuthId,
+		targetAuthId: AuthId,
+		permission: CorePermission,
+	) {
+		const principal = await requirePermission(actorAuthId, permission);
+		const target = await requireUserEntity(em, targetAuthId);
+		const role = target.roleId ? await getRoleOrThrow(target.roleId) : null;
+		if (role) assertCanManageRole(principal, role);
+		return { target, role };
+	}
+
 	return {
 		async getUser(authId: AuthId): Promise<User | null> {
 			return readUser(em, { id: authId });
 		},
 
-		async getUserByHackTag(hackTag: string): Promise<User | null> {
-			const parsedHackTag = parseInput(
-				claimHackTagSchema.shape.hackTag,
-				hackTag,
-			);
-			return readUser(em, { hackTag: parsedHackTag });
-		},
+		getUserByHackTag,
 
 		async getPublicProfileByHackTag(
 			hackTag: string,
 		): Promise<PublicUserProfile | null> {
-			const user = await this.getUserByHackTag(hackTag);
-			if (!user || !user.isProfileSearchable) return null;
-			const [hacker, role] = await Promise.all([
-				em.findOne(coreModels.hacker, { userId: user.id }),
+			const tag = hackTagSchema.safeParse(hackTag);
+			if (!tag.success) return null;
+			const user = await em.findOne(coreModels.user, {
+				hackTag: tag.data,
+				isProfileSearchable: true,
+			});
+			if (!user) return null;
+			const [hacker, role, ban] = await Promise.all([
+				em.findOne(
+					coreModels.hacker,
+					{ userId: user.id },
+					{
+						fields: [
+							"university",
+							"major",
+							"levelOfStudy",
+							"githubUrl",
+							"linkedInUrl",
+							"personalWebsiteUrl",
+						],
+						disableIdentityMap: true,
+					},
+				),
 				user.roleId
-					? em.findOne(coreModels.role, { id: user.roleId })
+					? em.findOne(
+							coreModels.role,
+							{ id: user.roleId },
+							{
+								fields: ["name"],
+								disableIdentityMap: true,
+							},
+						)
 					: null,
+				em.findOne(
+					coreModels.userBan,
+					{ authId: user.id },
+					{ fields: ["authId"], disableIdentityMap: true },
+				),
 			]);
+			if (ban) return null;
 			return {
 				user: {
 					id: user.id,
 					name: user.name,
-					image: user.image,
+					image:
+						storedFileReferenceSchema.safeParse(user.image).data ??
+						null,
 					hackTag: user.hackTag,
 					bio: user.bio,
 					pronouns: user.pronouns,
@@ -85,12 +213,14 @@ export function createUsersApi(context: UsersApiContext) {
 							university: hacker.university,
 							major: hacker.major,
 							levelOfStudy: hacker.levelOfStudy,
-							githubUrl: hacker.githubUrl,
-							linkedInUrl: hacker.linkedInUrl,
-							personalWebsiteUrl: hacker.personalWebsiteUrl,
+							githubUrl: publicLink(hacker.githubUrl),
+							linkedInUrl: publicLink(hacker.linkedInUrl),
+							personalWebsiteUrl: publicLink(
+								hacker.personalWebsiteUrl,
+							),
 						}
 					: null,
-				role: role ? serialize(role) : null,
+				role: role ? { name: role.name } : null,
 			};
 		},
 
@@ -114,301 +244,109 @@ export function createUsersApi(context: UsersApiContext) {
 		},
 
 		async claimHackTag(input: unknown): Promise<User> {
-			const parsed = parseInput(claimHackTagSchema, input);
-			const profileKey = `profile:${parsed.authId}`;
-			return withOperationLock(em, profileKey, async () => {
-				return withDomainLog(
-					logger,
-					"users.claimHackTag",
-					{ targetAuthId: parsed.authId },
-					async () => {
-						await getUserOrThrow(parsed.authId);
-						const existing = await em.findOne(coreModels.user, {
-							hackTag: parsed.hackTag,
-						});
-						if (existing && existing.id !== parsed.authId) {
-							throw new HackKitError(
-								"CONFLICT",
-								"HackTag is already claimed.",
-							);
-						}
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.authId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									hackTag: parsed.hackTag,
-									updatedAt: now(),
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						return getUserOrThrow(updated.id);
-					},
-				);
-			});
+			return saveProfile(
+				"users.claimHackTag",
+				parseInput(claimHackTagSchema, input),
+			);
 		},
 
 		async updateProfile(input: unknown): Promise<User> {
-			const parsed = parseInput(updateUserProfileSchema, input);
-			const profileKey = `profile:${parsed.authId}`;
-			return withOperationLock(em, profileKey, async () => {
-				return withDomainLog(
-					logger,
-					"users.updateProfile",
-					{ targetAuthId: parsed.authId },
-					async () => {
-						await getUserOrThrow(parsed.authId);
-						if (parsed.hackTag) {
-							const existing = await em.findOne(coreModels.user, {
-								hackTag: parsed.hackTag,
-							});
-							if (existing && existing.id !== parsed.authId) {
-								throw new HackKitError(
-									"CONFLICT",
-									"HackTag is already claimed.",
-								);
-							}
-						}
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.authId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									name: parsed.name,
-									image: parsed.image,
-									hackTag: parsed.hackTag,
-									bio: parsed.bio,
-									pronouns: parsed.pronouns,
-									skills: parsed.skills?.map((skill) =>
-										skill.toLowerCase(),
-									),
-									isProfileSearchable:
-										parsed.isProfileSearchable,
-									discordDisplayHandle:
-										parsed.discordDisplayHandle,
-									updatedAt: now(),
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						return getUserOrThrow(updated.id);
-					},
-				);
-			});
+			return saveProfile(
+				"users.updateProfile",
+				parseInput(updateUserProfileSchema, input),
+			);
 		},
 
 		async approveUser(input: unknown): Promise<User> {
-			return withOperationLock(em, "registration", async () => {
-				const parsed = parseInput(approveUserSchema, input);
-				return withDomainLog(
+			const { actorAuthId, targetAuthId, approved } = parseInput(
+				approveUserSchema,
+				input,
+			);
+			return withOperationLock(em, "registration", () =>
+				withDomainLog(
 					logger,
 					"users.approveUser",
-					{
-						actorAuthId: parsed.actorAuthId,
-						targetAuthId: parsed.targetAuthId,
-					},
+					{ actorAuthId, targetAuthId },
 					async () => {
-						const principal = await requirePermission(
-							parsed.actorAuthId,
+						const { target } = await requireManageUser(
+							actorAuthId,
+							targetAuthId,
 							CorePermission.UsersApprove,
 						);
-						const target = await getUserOrThrow(
-							parsed.targetAuthId,
-						);
-						if (parsed.approved && !target.isApproved) {
+						if (approved && !target.isApproved)
 							await registrationPolicy.assertCanApproveUser(
-								parsed.targetAuthId,
+								targetAuthId,
 							);
-						}
-						if (target.roleId)
-							assertCanManageRole(
-								principal,
-								await getRoleOrThrow(target.roleId),
-							);
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.targetAuthId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									isApproved: parsed.approved,
-									updatedAt: now(),
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						if (parsed.approved) {
-							await groups.assignNextGroup(parsed.targetAuthId);
-						}
-						return getUserOrThrow(updated.id);
+						target.isApproved = approved;
+						target.updatedAt = now();
+						await em.flush();
+						if (approved)
+							await groups.assignNextGroup(targetAuthId);
+						return serialize(target);
 					},
-				);
-			});
+				),
+			);
 		},
 
 		async banUser(input: unknown): Promise<UserBan> {
-			return withOperationLock(em, "bans", async () => {
-				const parsed = parseInput(banUserSchema, input);
-				const principal = await requirePermission(
-					parsed.actorAuthId,
+			const { actorAuthId, targetAuthId, reason } = parseInput(
+				banUserSchema,
+				input,
+			);
+			return withOperationLock(em, "roles", async () => {
+				const { role } = await requireManageUser(
+					actorAuthId,
+					targetAuthId,
 					CorePermission.UsersBan,
 				);
-				const target = await getUserOrThrow(parsed.targetAuthId);
-				if (target.roleId)
-					assertCanManageRole(
-						principal,
-						await getRoleOrThrow(target.roleId),
-					);
 				const existing = await em.findOne(coreModels.userBan, {
-					authId: parsed.targetAuthId,
+					authId: targetAuthId,
 				});
-				if (existing) return existing;
-				{
-					const created = em.create(coreModels.userBan, {
-						authId: parsed.targetAuthId,
-						reason: parsed.reason,
-						bannedByAuthId: parsed.actorAuthId,
-						createdAt: now(),
+				if (existing) return serialize(existing);
+				if (role && hasSuperAdmin(role.permissions))
+					await requireRemainingSuperAdmin(em, {
+						userId: targetAuthId,
 					});
-					await em.flush();
-					return serialize(created);
-				}
+				const created = em.create(coreModels.userBan, {
+					authId: targetAuthId,
+					reason,
+					bannedByAuthId: actorAuthId,
+					createdAt: now(),
+				});
+				await em.flush();
+				return serialize(created);
 			});
 		},
 
 		async unbanUser(input: unknown): Promise<void> {
-			return withOperationLock(em, "bans", async () => {
-				const parsed = parseInput(unbanUserSchema, input);
-				const principal = await requirePermission(
-					parsed.actorAuthId,
+			const { actorAuthId, targetAuthId } = parseInput(
+				unbanUserSchema,
+				input,
+			);
+			return withOperationLock(em, "roles", async () => {
+				await requireManageUser(
+					actorAuthId,
+					targetAuthId,
 					CorePermission.UsersBan,
 				);
-				const target = await getUserOrThrow(parsed.targetAuthId);
-				if (target.roleId)
-					assertCanManageRole(
-						principal,
-						await getRoleOrThrow(target.roleId),
-					);
 				await em.nativeDelete(coreModels.userBan, {
-					authId: parsed.targetAuthId,
+					authId: targetAuthId,
 				});
 			});
 		},
 
 		async checkIn(input: unknown): Promise<User> {
-			return withOperationLock(em, "check-in", async () => {
-				const parsed = parseInput(checkInUserSchema, input);
-				return withDomainLog(
-					logger,
-					"users.checkIn",
-					{
-						actorAuthId: parsed.actorAuthId,
-						targetAuthId: parsed.targetAuthId,
-					},
-					async () => {
-						await requirePermission(
-							parsed.actorAuthId,
-							CorePermission.UsersCheckIn,
-						);
-						const target = await getUserOrThrow(
-							parsed.targetAuthId,
-						);
-						if (target.checkedInAt) {
-							throw new HackKitError(
-								"INVALID_OPERATION",
-								"User is already checked in.",
-							);
-						}
-						const timestamp = now();
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.targetAuthId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									checkedInAt: timestamp,
-									updatedAt: timestamp,
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						return getUserOrThrow(updated.id);
-					},
-				);
-			});
+			return setCheckIn(
+				"users.checkIn",
+				parseInput(checkInUserSchema, input),
+			);
 		},
 
 		async clearCheckIn(input: unknown): Promise<User> {
-			return withOperationLock(em, "check-in", async () => {
-				const parsed = parseInput(clearCheckInUserSchema, input);
-				return withDomainLog(
-					logger,
-					"users.clearCheckIn",
-					{
-						actorAuthId: parsed.actorAuthId,
-						targetAuthId: parsed.targetAuthId,
-					},
-					async () => {
-						await requirePermission(
-							parsed.actorAuthId,
-							CorePermission.UsersCheckIn,
-						);
-						await getUserOrThrow(parsed.targetAuthId);
-						const timestamp = now();
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.targetAuthId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									checkedInAt: null,
-									updatedAt: timestamp,
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						return getUserOrThrow(updated.id);
-					},
-				);
-			});
+			return setCheckIn(
+				"users.clearCheckIn",
+				parseInput(clearCheckInUserSchema, input),
+			);
 		},
 	};
 }

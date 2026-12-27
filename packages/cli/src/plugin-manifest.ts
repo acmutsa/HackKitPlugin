@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { HackKitPlugin } from "@hackkit/core";
 import { discoverPluginRouteFiles } from "./protected-paths";
 
-function findPackageRoot(resolvedPath: string, packageName: string): string {
+function findPackage(resolvedPath: string, packageName: string) {
 	let dir = dirname(resolvedPath);
 	while (dir !== dirname(dir)) {
 		const packageJsonPath = join(dir, "package.json");
@@ -13,26 +13,20 @@ function findPackageRoot(resolvedPath: string, packageName: string): string {
 				readFileSync(packageJsonPath, "utf8"),
 			) as {
 				name?: string;
+				version?: string;
 			};
-			if (packageJson.name === packageName) return dir;
+			if (packageJson.name === packageName)
+				return { root: dir, version: packageJson.version ?? "0.0.0" };
 		}
 		dir = dirname(dir);
 	}
 	throw new Error(`Could not locate package root for '${packageName}'.`);
 }
 
-export type ResolvedPlugin = {
-	plugin: HackKitPlugin;
-	packageName: string;
-	packageRoot: string;
-	version: string;
-	routes: { host: string; source: string; fileName: string }[];
-};
-
 export function resolvePluginPackage(
 	plugin: HackKitPlugin,
 	projectRoot: string,
-): ResolvedPlugin {
+) {
 	const packageName = plugin.packageName;
 	if (!packageName) {
 		throw new Error(
@@ -42,37 +36,27 @@ export function resolvePluginPackage(
 
 	const require = createRequire(join(projectRoot, "package.json"));
 	const entryPath = require.resolve(packageName);
-	const packageRoot = findPackageRoot(entryPath, packageName);
-	const packageJsonPath = join(packageRoot, "package.json");
-	const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
-		version?: string;
-	};
-	const appDir = join(packageRoot, "app");
+	const { root, version } = findPackage(entryPath, packageName);
+	const appDir = join(root, "app");
 	const routeFiles = existsSync(appDir)
 		? discoverPluginRouteFiles(appDir)
 		: [];
 
 	return {
-		plugin,
 		packageName,
-		packageRoot,
-		version: packageJson.version ?? "0.0.0",
-		routes: routeFiles.map(({ relativePath, fileName }) => {
-			const host = join("app", relativePath);
+		version,
+		routes: routeFiles.map(({ relativePath }) => {
+			const host = "app/" + relativePath;
 			const modulePath = relativePath.replace(/\.(tsx?|jsx?)$/, "");
 			return {
 				host,
 				source: `${packageName}/app/${modulePath}`,
-				fileName,
 			};
 		}),
 	};
 }
 
-export const PLUGIN_PACKAGE_BY_ID: Record<
-	string,
-	{ packageName: string; importName: string }
-> = {
+const PLUGIN_PACKAGE_BY_ID = {
 	teams: {
 		packageName: "@hackkit/plugin-teams",
 		importName: "teamsPlugin",
@@ -87,21 +71,11 @@ export const PLUGIN_PACKAGE_BY_ID: Record<
 	},
 };
 
-export function loadPluginFactory(
-	projectRoot: string,
-	pluginId: string,
-): () => HackKitPlugin {
-	const manifest = PLUGIN_PACKAGE_BY_ID[pluginId];
-	if (!manifest) {
-		throw new Error(`Unknown plugin '${pluginId}'.`);
-	}
-	const require = createRequire(join(projectRoot, "package.json"));
-	const module = require(manifest.packageName) as Record<string, unknown>;
-	const factory = module[manifest.importName];
-	if (typeof factory !== "function") {
+export function pluginManifest(id: string) {
+	if (!Object.hasOwn(PLUGIN_PACKAGE_BY_ID, id)) {
 		throw new Error(
-			`Plugin '${pluginId}' does not export ${manifest.importName}().`,
+			`Unknown plugin '${id}'. Known plugins: ${Object.keys(PLUGIN_PACKAGE_BY_ID).join(", ")}`,
 		);
 	}
-	return factory as () => HackKitPlugin;
+	return PLUGIN_PACKAGE_BY_ID[id as keyof typeof PLUGIN_PACKAGE_BY_ID];
 }

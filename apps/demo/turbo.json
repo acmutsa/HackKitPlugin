@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "TURSO_AUTH_TOKEN", "TURSO_DATABASE_URL"
+      ]
+    },
+    "dev": {
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "TURSO_AUTH_TOKEN", "TURSO_DATABASE_URL"
+      ]
+    },
+    "start": {
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "TURSO_AUTH_TOKEN", "TURSO_DATABASE_URL"
+      ]
+    }
+  }
+}

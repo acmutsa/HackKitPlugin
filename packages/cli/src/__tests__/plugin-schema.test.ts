@@ -101,6 +101,7 @@ describe("plugin schema orchestration", () => {
 			plugins: [teamsPlugin],
 		};
 
+		mocks.loadConfig.mockResolvedValue({ database, auth, plugins: [] });
 		await runPluginRemove({ projectRoot, config }, "teams");
 
 		expect(mocks.syncPlugins).toHaveBeenCalledOnce();
@@ -119,5 +120,94 @@ describe("plugin schema orchestration", () => {
 		});
 
 		expect(mocks.syncPlugins).toHaveBeenCalledOnce();
+	});
+});
+
+describe("plugin config edits", () => {
+	it("removes a configured factory by alias and keeps shared imports and dependencies", async () => {
+		const projectRoot = await createProject("export default {};\n", {
+			"@hackkit/plugin-discord": "workspace:*",
+		});
+		const source = `import { createDiscordHttpRoleSyncProvider, discordPlugin as chat } from '@hackkit/plugin-discord';
+const provider = createDiscordHttpRoleSyncProvider();
+export default defineHackkitConfig({
+	plugins: [
+		teamsPlugin(),
+		chat(() => ({ guildId: 'demo', roles: [1, 2], provider })),
+	],
+});`;
+		const configFile = "event.config.ts";
+		await writeFile(join(projectRoot, configFile), source);
+		mocks.loadConfig.mockResolvedValue({
+			database,
+			auth,
+			plugins: [teamsPlugin],
+		});
+		await runPluginRemove(
+			{
+				projectRoot,
+				configFile,
+				config: {
+					database,
+					auth,
+					plugins: [teamsPlugin, { id: "discord" }],
+				},
+			},
+			"discord",
+		);
+
+		const edited = await readFile(join(projectRoot, configFile), "utf8");
+		expect(edited).not.toContain("chat");
+		expect(edited).toContain(
+			"import { createDiscordHttpRoleSyncProvider }",
+		);
+		expect(edited).toContain("teamsPlugin(),");
+		expect(
+			await readFile(join(projectRoot, "package.json"), "utf8"),
+		).toContain("@hackkit/plugin-discord");
+		expect(mocks.loadConfig).toHaveBeenCalledWith(configFile, {
+			cwd: projectRoot,
+		});
+	});
+
+	it("restores config and dependencies if sync finds a conflict", async () => {
+		const source =
+			"import { teamsPlugin } from '@hackkit/plugin-teams';\nexport default {plugins: [teamsPlugin()]};\n";
+		const projectRoot = await createProject(source, {
+			"@hackkit/plugin-teams": "workspace:*",
+		});
+		mocks.loadConfig.mockResolvedValue({ database, auth, plugins: [] });
+		mocks.syncPlugins.mockRejectedValueOnce(new Error("conflict"));
+		await expect(
+			runPluginRemove(
+				{
+					projectRoot,
+					config: { database, auth, plugins: [teamsPlugin] },
+				},
+				"teams",
+			),
+		).rejects.toThrow("conflict");
+		expect(
+			await readFile(join(projectRoot, "hackkit.config.ts"), "utf8"),
+		).toEqual(source);
+		expect(
+			await readFile(join(projectRoot, "package.json"), "utf8"),
+		).toContain("@hackkit/plugin-teams");
+	});
+
+	it("leaves dynamic config and plugins needing options to the author", async () => {
+		const source = "export default { plugins: getPlugins() };\n";
+		const projectRoot = await createProject(source, {});
+		const context = { projectRoot, config: { database, auth } };
+		await expect(runPluginAdd(context, "teams")).rejects.toThrow(
+			"manually",
+		);
+		await expect(runPluginAdd(context, "discord")).rejects.toThrow(
+			"requires options",
+		);
+		expect(
+			await readFile(join(projectRoot, "hackkit.config.ts"), "utf8"),
+		).toEqual(source);
+		expect(mocks.syncPlugins).not.toHaveBeenCalled();
 	});
 });

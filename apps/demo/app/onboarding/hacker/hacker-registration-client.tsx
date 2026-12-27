@@ -1,9 +1,12 @@
 "use client";
 
-import { HackerRegistrationForm } from "@hackkit/ui";
+import {
+	HackerRegistrationForm,
+	type HackerRegistrationFormProps,
+	uploadResumeFile,
+} from "@hackkit/ui";
 import type { User } from "@hackkit/core";
 import type { HackerRegistrationOptions } from "@hackkit/config";
-import { uploadResumeFile } from "@/lib/upload-resume";
 
 export function HackerRegistrationClient({
 	currentUser,
@@ -12,19 +15,7 @@ export function HackerRegistrationClient({
 	successRedirectTo = "/dashboard",
 }: {
 	currentUser: User;
-	defaultValues?: Partial<{
-		university: string;
-		major: string;
-		schoolId?: string;
-		levelOfStudy: string;
-		hackathonsAttended: number;
-		softwareExperience: string;
-		heardFrom?: string;
-		githubUrl?: string;
-		linkedInUrl?: string;
-		personalWebsiteUrl?: string;
-		resumeUrl?: string;
-	}>;
+	defaultValues?: HackerRegistrationFormProps["defaultValues"];
 	registrationOptions?: HackerRegistrationOptions;
 	successRedirectTo?: string;
 }) {
@@ -32,7 +23,7 @@ export function HackerRegistrationClient({
 		<HackerRegistrationForm
 			currentUser={currentUser}
 			defaultValues={defaultValues}
-			localStorageKey={`web:onboarding:${currentUser.id}:hacker`}
+			sessionStorageKey={`web:onboarding:${currentUser.id}:hacker`}
 			successRedirectTo={successRedirectTo}
 			schoolOptions={registrationOptions?.schools}
 			majorOptions={registrationOptions?.majors}

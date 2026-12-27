@@ -9,9 +9,21 @@ Complete registration with the intended organizer account. Copy the User ID from
 
 Once bootstrapped, an owner can open `/admin`, inspect users, manage roles and settings, and export participant data. Full also provides event administration, check-in, and scanner pages.
 
+## Users and roles
+
+Search by name, email, or HackTag. The list displays 50 accounts per page. CSV downloads include **all accounts**, even when the current search has no matches. Exports contain personal and registration data. Store them privately and delete them when no longer needed.
+
+The role editor lists permissions registered by Core and plugins. A delegated role manager can grant only permissions they hold. A smaller position number ranks higher. Only a super admin can manage super admin roles. If an organizer registers to compete, registration preserves their assigned role.
+
+Keep at least one active super admin. To hand off ownership, grant another account a super admin role and verify its access before changing your own role. Suspended accounts do not count. Removing the super admin permission from a role affects every account assigned to it.
+
+In the full starter, enter managed event times in your browser's time zone. Verify the displayed zone before publishing. The minimal starter's sample agenda is static and uses the venue times you write in the site configuration.
+
 ## Registration policy
 
 Settings control whether registration is open, whether approval is required, registration limits, and event capacity. Guards route incomplete accounts back to onboarding. Approval-pending and suspended accounts have dedicated states. Core checks these policies on the server.
+
+The settings page shows counts at page load. Maximum registrations counts all registered competitors. Hackathon capacity counts approved competitors. The RSVP limit counts confirmed RSVPs. A value of zero means unlimited. Lowering a limit below the current count displays a warning and preserves existing entries. Organizers promote waitlisted participants manually.
 
 Use a separate participant account to confirm permissions after changing roles. Hiding an admin navigation link does not replace permission checks.
 

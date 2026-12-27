@@ -200,10 +200,25 @@ const landing: LandingContent = {
 	],
 };
 
+const footer: { links: PublicShellLink[]; notice: string } = {
+	links: [
+		{
+			label: "Code of conduct",
+			href: "https://mlh.io/code-of-conduct",
+		},
+		{ label: "Help", href: "/help" },
+		{ label: "GitHub", href: repository },
+	],
+	notice: "Sample event · Built with HackKit",
+};
+
 export const publicSiteConfig = {
 	brand: { shortName: "HackKit" },
 	event,
-	landing,
+	landing: {
+		...landing,
+		schedule: landing.schedule.filter((day) => day.events.length > 0),
+	},
 	theme: { primary: "228 86% 50%", ring: "228 86% 50%" },
 	primaryAction: { label: "Register now", href: "/sign-up" },
 	signedInAction: { label: "Open dashboard", href: "/dashboard" },
@@ -219,17 +234,7 @@ export const publicSiteConfig = {
 		],
 		resourceLinks: [{ label: "Help", href: "/help" }],
 	},
-	footer: {
-		links: [
-			{
-				label: "Code of conduct",
-				href: "https://mlh.io/code-of-conduct",
-			},
-			{ label: "Help", href: "/help" },
-			{ label: "GitHub", href: repository },
-		],
-		notice: "Sample event · Built with HackKit",
-	},
+	footer,
 };
 
 export function getPublicThemeStyle(): CSSProperties {

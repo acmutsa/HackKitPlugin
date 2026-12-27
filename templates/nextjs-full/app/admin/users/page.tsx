@@ -3,10 +3,19 @@ import { getRuntime } from "@/lib/runtime";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminUsersPage() {
+export default async function AdminUsersPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ page?: string; q?: string }>;
+}) {
+	const { page, q } = await searchParams;
 	const runtime = await getRuntime();
 	const actorAuthId = await runtime.getAuthId();
-	const users = await runtime.hackkit.admin.listUsers({ actorAuthId });
+	const { users, ...pagination } = await runtime.hackkit.admin.listUsersPage({
+		actorAuthId,
+		page: Number(page),
+		query: typeof q === "string" ? q : undefined,
+	});
 
 	return (
 		<main className="space-y-6">
@@ -17,7 +26,11 @@ export default async function AdminUsersPage() {
 					check-ins.
 				</p>
 			</div>
-			<AdminUsersTable users={users} exportHref="/api/admin/export" />
+			<AdminUsersTable
+				users={users}
+				pagination={pagination}
+				exportHref="/api/admin/export"
+			/>
 		</main>
 	);
 }

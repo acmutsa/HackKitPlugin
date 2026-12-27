@@ -1,26 +1,6 @@
-import type { EventTypes } from "@hackkit/core/client";
+import { LocalDateTime } from "./local-date-time";
 import { cn } from "../lib/cn";
 import type { ScheduleListProps } from "../types";
-
-function getEventTypeColor(eventTypes: EventTypes, type: string): string {
-	return (
-		eventTypes.find((option) => option.value === type)?.color ?? "#795548"
-	);
-}
-
-function getEventTypeLabel(eventTypes: EventTypes, type: string): string {
-	return eventTypes.find((option) => option.value === type)?.label ?? type;
-}
-
-function formatDateTime(value: Date): string {
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "short",
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	}).format(value);
-}
 
 export function ScheduleList({
 	events,
@@ -36,6 +16,7 @@ export function ScheduleList({
 		);
 	}
 
+	const types = new Map(eventTypes.map((option) => [option.value, option]));
 	return (
 		<ul className={cn("space-y-4", className)}>
 			{events.map((event) => (
@@ -49,21 +30,21 @@ export function ScheduleList({
 								{event.title}
 							</h2>
 							<p className="text-sm text-muted-foreground">
-								{formatDateTime(event.startTime)} –{" "}
-								{formatDateTime(event.endTime)}
+								<LocalDateTime
+									value={event.startTime}
+									end={event.endTime}
+								/>
 							</p>
 							<p className="text-sm">{event.location}</p>
 						</div>
 						<span
 							className="rounded-full px-3 py-1 text-xs font-medium text-white"
 							style={{
-								backgroundColor: getEventTypeColor(
-									eventTypes,
-									event.type,
-								),
+								backgroundColor:
+									types.get(event.type)?.color ?? "#795548",
 							}}
 						>
-							{getEventTypeLabel(eventTypes, event.type)}
+							{types.get(event.type)?.label ?? event.type}
 						</span>
 					</div>
 					{event.host ? (

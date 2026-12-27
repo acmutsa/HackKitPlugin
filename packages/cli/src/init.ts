@@ -17,6 +17,7 @@ type InitOptions = {
 
 const ignore = `node_modules/
 .next/
+next-env.d.ts
 out/
 .data/
 .env*
@@ -54,6 +55,7 @@ async function scaffold(directory: string, template: Template) {
 		) {
 			throw new Error(
 				`Destination already exists: ${target}. Choose a new directory.`,
+				{ cause: error },
 			);
 		}
 		throw error;
@@ -124,8 +126,9 @@ async function init(directory: string | undefined, options: InitOptions) {
 	const target = await scaffold(directory, template ?? "minimal");
 	console.log(`Created the ${template ?? "minimal"} project in ${target}`);
 	if (options.install) {
-		runPnpm(target, "install");
-		runPnpm(target, options.setupLocal ? "setup:local" : "plugin:sync");
+		runPnpm(target, ["install"]);
+		if (options.setupLocal) runPnpm(target, ["setup:local"], true);
+		else runPnpm(target, ["plugin:sync"]);
 	}
 	console.log("\nNext steps in the project directory:");
 	if (!options.install) console.log("  pnpm install");

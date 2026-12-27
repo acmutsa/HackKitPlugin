@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 
 const ROUTE_FILE_PATTERN =
 	/^(page|layout|template|default|loading|error|not-found|route|global-error)\.(tsx?|jsx?)$/;
@@ -11,6 +11,12 @@ export const DEFAULT_PROTECTED_PATHS = [
 	"app/page.tsx",
 	"app/dashboard",
 	"app/sign-in",
+	"app/sign-up",
+	"app/settings",
+	"app/onboarding",
+	"app/registration-closed",
+	"app/suspended",
+	"app/user",
 	"app/register",
 	"app/pass",
 	"app/schedule",
@@ -34,7 +40,10 @@ function matchesProtectedPrefix(
 		return hostPath.startsWith(protectedPath);
 	}
 	return (
-		hostPath === protectedPath || hostPath.startsWith(`${protectedPath}/`)
+		hostPath === protectedPath ||
+		(isRouteFile(basename(hostPath)) &&
+			hostPath.replace(/\.[jt]sx?$/, ".tsx") === protectedPath) ||
+		hostPath.startsWith(`${protectedPath}/`)
 	);
 }
 
@@ -60,7 +69,7 @@ export function discoverPluginRouteFiles(
 				walk(fullPath);
 				continue;
 			}
-			if (!isRouteFile(entry.name)) continue;
+			if (!entry.isFile() || !isRouteFile(entry.name)) continue;
 			const relativePath = normalizeAppPath(relative(appDir, fullPath));
 			routes.push({ relativePath, fileName: entry.name });
 		}

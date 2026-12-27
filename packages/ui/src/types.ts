@@ -1,4 +1,7 @@
+import type { z } from "zod";
 import type {
+	registerHackerSchema,
+	SettingKey,
 	Event,
 	EventTypes,
 	ResolvedHackathonSetting,
@@ -47,19 +50,10 @@ export type UserProfileFormValues = {
 	image?: string;
 };
 
-export type HackerRegistrationFormValues = {
-	university: string;
-	major: string;
-	schoolId?: string;
-	levelOfStudy: string;
-	hackathonsAttended: number;
-	softwareExperience: string;
-	heardFrom?: string;
-	githubUrl?: string;
-	linkedInUrl?: string;
-	personalWebsiteUrl?: string;
-	resumeUrl?: string;
-};
+export type HackerRegistrationFormValues = Omit<
+	z.input<typeof registerHackerSchema>,
+	"userId" | "group"
+>;
 
 export type EventFormValues = {
 	title: string;
@@ -108,6 +102,7 @@ export type CheckInScannerProps = {
 
 export type HackathonSettingsFormProps = {
 	settings: ResolvedHackathonSetting[];
+	limitUsage?: Partial<Record<SettingKey, number>>;
 	className?: string;
 };
 

@@ -1,4 +1,4 @@
-import { serialize } from "@mikro-orm/core";
+import { raw, serialize, type InferEntity } from "@mikro-orm/core";
 import { withOperationLock } from "../mikro/operation";
 import type { HackkitRuntimeContext } from "../hackkit-context";
 import { CoreNotificationKind } from "../notifications";
@@ -12,7 +12,7 @@ import {
 	adminSetRsvpStatusSchema,
 	confirmRsvpSchema,
 } from "../schemas";
-import { CoreSetting } from "../settings";
+import { CoreSetting, type SettingValue } from "../settings";
 import type { AuthId, Rsvp } from "../types";
 
 export type RsvpSummary = {
@@ -33,28 +33,23 @@ export type RsvpApiContext = Pick<
 	| "getSettingValue"
 	| "requirePermission"
 	| "notifications"
->;
+> & {
+	getSettingValues?: (
+		keys: readonly CoreSetting[],
+	) => Promise<readonly SettingValue[]>;
+};
 
-function activeRsvps(rsvps: readonly Rsvp[]): Rsvp[] {
-	return rsvps.filter((rsvp) => rsvp.status !== "cancelled");
-}
+type RsvpChange =
+	| { status: "confirmed"; promotedByAuthId?: AuthId }
+	| { status: "waitlisted" }
+	| { status: "cancelled"; cancelledByAuthId: AuthId };
 
-function confirmedRsvps(rsvps: readonly Rsvp[]): Rsvp[] {
-	return rsvps.filter((rsvp) => rsvp.status === "confirmed");
-}
-
-function waitlistedRsvps(rsvps: readonly Rsvp[]): Rsvp[] {
-	return rsvps.filter((rsvp) => rsvp.status === "waitlisted");
-}
-
-function sortWaitlist(rsvps: readonly Rsvp[]): Rsvp[] {
-	return [...waitlistedRsvps(rsvps)].sort((left, right) => {
-		const leftPosition = left.waitlistPosition ?? Number.MAX_SAFE_INTEGER;
-		const rightPosition = right.waitlistPosition ?? Number.MAX_SAFE_INTEGER;
-		if (leftPosition !== rightPosition) return leftPosition - rightPosition;
-		return left.createdAt.getTime() - right.createdAt.getTime();
-	});
-}
+type RsvpRow = InferEntity<typeof coreModels.rsvp>;
+const waitlistOrder = {
+	waitlistPosition: "asc",
+	createdAt: "asc",
+	authId: "asc",
+} as const;
 
 export function createRsvpApi(context: RsvpApiContext) {
 	const {
@@ -67,11 +62,14 @@ export function createRsvpApi(context: RsvpApiContext) {
 	} = context;
 
 	async function getSettings() {
-		const [isOpen, limit, waitlistEnabled] = await Promise.all([
-			getSettingValue(CoreSetting.RsvpOpen),
-			getSettingValue(CoreSetting.RsvpLimit),
-			getSettingValue(CoreSetting.RsvpWaitlistEnabled),
-		]);
+		const keys = [
+			CoreSetting.RsvpOpen,
+			CoreSetting.RsvpLimit,
+			CoreSetting.RsvpWaitlistEnabled,
+		];
+		const [isOpen, limit, waitlistEnabled] = context.getSettingValues
+			? await context.getSettingValues(keys)
+			: await Promise.all(keys.map((key) => getSettingValue(key)));
 		return {
 			isOpen: Boolean(isOpen),
 			limit: Number(limit),
@@ -90,11 +88,15 @@ export function createRsvpApi(context: RsvpApiContext) {
 	}
 
 	async function nextWaitlistPosition(): Promise<number> {
-		const waitlist = sortWaitlist(await listAll());
-		return (
-			Math.max(0, ...waitlist.map((rsvp) => rsvp.waitlistPosition ?? 0)) +
-			1
+		const last = await em.findOne(
+			coreModels.rsvp,
+			{ status: "waitlisted", waitlistPosition: { $ne: null } },
+			{
+				orderBy: { waitlistPosition: "desc" },
+				fields: ["waitlistPosition"],
+			},
 		);
+		return (last?.waitlistPosition ?? 0) + 1;
 	}
 
 	async function assertApprovedHacker(authId: AuthId): Promise<void> {
@@ -105,7 +107,11 @@ export function createRsvpApi(context: RsvpApiContext) {
 				"Only approved hackers can RSVP.",
 			);
 		}
-		const hacker = await em.findOne(coreModels.hacker, { userId: authId });
+		const hacker = await em.findOne(
+			coreModels.hacker,
+			{ userId: authId },
+			{ fields: ["userId"] },
+		);
 		if (!hacker) {
 			throw new HackKitError(
 				"INVALID_OPERATION",
@@ -114,9 +120,10 @@ export function createRsvpApi(context: RsvpApiContext) {
 		}
 	}
 
-	async function queueRsvpIntent(rsvp: Rsvp, promotedByAuthId?: AuthId) {
+	async function queueRsvpIntent(rsvp: Rsvp) {
+		const version = rsvp.updatedAt.toISOString();
 		if (rsvp.status === "confirmed") {
-			const wasPromoted = Boolean(promotedByAuthId);
+			const wasPromoted = Boolean(rsvp.promotedByAuthId);
 			await context.notifications.queueIntent({
 				kind: wasPromoted
 					? CoreNotificationKind.RsvpPromoted
@@ -124,8 +131,8 @@ export function createRsvpApi(context: RsvpApiContext) {
 				recipientAuthId: rsvp.authId,
 				payload: { authId: rsvp.authId },
 				idempotencyKey: wasPromoted
-					? `rsvp:promoted:${rsvp.authId}:${rsvp.promotedAt?.toISOString() ?? ""}`
-					: `rsvp:confirmed:${rsvp.authId}`,
+					? `rsvp:promoted:${rsvp.authId}:${version}`
+					: `rsvp:confirmed:${rsvp.authId}:${version}`,
 			});
 		}
 		if (rsvp.status === "waitlisted") {
@@ -136,69 +143,79 @@ export function createRsvpApi(context: RsvpApiContext) {
 					authId: rsvp.authId,
 					position: rsvp.waitlistPosition,
 				},
-				idempotencyKey: `rsvp:waitlisted:${rsvp.authId}`,
+				idempotencyKey: `rsvp:waitlisted:${rsvp.authId}:${version}`,
 			});
 		}
 	}
 
-	async function renumberWaitlist(): Promise<void> {
-		const waitlist = sortWaitlist(await listAll());
-		for (const [index, rsvp] of waitlist.entries()) {
-			const position = index + 1;
-			if (rsvp.waitlistPosition === position) continue;
-			{
-				const updatedRows = await em.find(coreModels.rsvp, {
-					authId: rsvp.authId,
-				});
-				for (const row of updatedRows)
-					em.assign(
-						row,
-						{ waitlistPosition: position, updatedAt: now() },
-						{ ignoreUndefined: true },
-					);
-				await em.flush();
-			}
-		}
+	// The RSVP lock preserves a contiguous queue. Shift only the rows behind the vacancy.
+	async function closeWaitlistGap(position: number, updatedAt: Date) {
+		const column = em.getMetadata(coreModels.rsvp).properties
+			.waitlistPosition.fieldNames[0];
+		await em.nativeUpdate(
+			coreModels.rsvp,
+			{ status: "waitlisted", waitlistPosition: { $gt: position } },
+			{ waitlistPosition: raw("?? - 1", [column]), updatedAt },
+		);
 	}
 
 	async function writeRsvp(
 		authId: AuthId,
-		patch: Partial<Rsvp>,
+		existing: RsvpRow | null,
+		change: RsvpChange,
 	): Promise<Rsvp> {
-		const existing = await em.findOne(coreModels.rsvp, { authId });
+		if (existing?.status === change.status) return serialize(existing);
+		if (change.status === "cancelled" && !existing)
+			throw new HackKitError("NOT_FOUND", "RSVP not found.");
+
 		const timestamp = now();
+		const promotedBy =
+			change.status === "confirmed" ? change.promotedByAuthId : undefined;
 		const value = {
-			...patch,
 			authId,
+			status: change.status,
 			updatedAt: timestamp,
+			waitlistPosition:
+				change.status === "waitlisted"
+					? await nextWaitlistPosition()
+					: null,
+			cancelledAt: change.status === "cancelled" ? timestamp : null,
+			cancelledByAuthId:
+				change.status === "cancelled" ? change.cancelledByAuthId : null,
+			...(change.status !== "cancelled" && {
+				confirmedAt: change.status === "confirmed" ? timestamp : null,
+				waitlistedAt:
+					change.status === "waitlisted"
+						? timestamp
+						: promotedBy
+							? existing?.waitlistedAt
+							: null,
+				promotedAt: promotedBy ? timestamp : null,
+				promotedByAuthId: promotedBy ?? null,
+			}),
 		};
-		if (!existing) {
-			{
-				const created = em.create(coreModels.rsvp, {
-					status: "confirmed",
-					createdAt: timestamp,
-					...value,
-				});
-				await em.flush();
-				return serialize(created);
-			}
-		}
-		const updated = await em.findOne(coreModels.rsvp, { authId });
-		if (updated) {
-			em.assign(updated, value, { ignoreUndefined: true });
-			await em.flush();
-		}
-		if (!updated) throw new HackKitError("NOT_FOUND", "RSVP not found.");
-		return serialize(updated);
+		const previousPosition =
+			existing?.status === "waitlisted"
+				? existing.waitlistPosition
+				: null;
+		const row = existing
+			? em.assign(existing, value)
+			: em.create(coreModels.rsvp, { ...value, createdAt: timestamp });
+		await em.flush();
+		if (previousPosition != null)
+			await closeWaitlistGap(previousPosition, timestamp);
+		const rsvp = serialize(row);
+		await queueRsvpIntent(rsvp);
+		return rsvp;
 	}
 
 	async function getSummary(): Promise<RsvpSummary> {
 		const [{ isOpen, limit, waitlistEnabled }, rsvps] = await Promise.all([
 			getSettings(),
-			listAll(),
+			em.countBy(coreModels.rsvp, "status"),
 		]);
-		const confirmedCount = confirmedRsvps(rsvps).length;
-		const waitlistedCount = waitlistedRsvps(rsvps).length;
+		const confirmedCount = rsvps.confirmed ?? 0;
+		const waitlistedCount = rsvps.waitlisted ?? 0;
 		return {
 			isOpen,
 			limit,
@@ -229,8 +246,8 @@ export function createRsvpApi(context: RsvpApiContext) {
 		},
 
 		async confirm(input: unknown): Promise<Rsvp> {
+			const parsed = parseInput(confirmRsvpSchema, input);
 			return withOperationLock(em, "rsvp", async () => {
-				const parsed = parseInput(confirmRsvpSchema, input);
 				return withDomainLog(
 					logger,
 					"rsvp.confirm",
@@ -250,49 +267,28 @@ export function createRsvpApi(context: RsvpApiContext) {
 						if (existing && existing.status !== "cancelled")
 							return serialize(existing);
 
-						const active = activeRsvps(await listAll());
-						const confirmedCount = confirmedRsvps(active).length;
-						const timestamp = now();
 						const hasCapacity =
 							settings.limit === 0 ||
-							confirmedCount < settings.limit;
-
-						let rsvp: Rsvp;
-						if (hasCapacity) {
-							rsvp = await writeRsvp(parsed.authId, {
+							(await em.count(coreModels.rsvp, {
 								status: "confirmed",
-								waitlistPosition: null,
-								confirmedAt: timestamp,
-								waitlistedAt: null,
-								cancelledAt: null,
-								cancelledByAuthId: null,
-							});
-						} else if (settings.waitlistEnabled) {
-							rsvp = await writeRsvp(parsed.authId, {
-								status: "waitlisted",
-								waitlistPosition: await nextWaitlistPosition(),
-								waitlistedAt: timestamp,
-								confirmedAt: null,
-								cancelledAt: null,
-								cancelledByAuthId: null,
-							});
-						} else {
+							})) < settings.limit;
+
+						if (!hasCapacity && !settings.waitlistEnabled)
 							throw new HackKitError(
 								"INVALID_OPERATION",
 								"RSVP capacity has been reached.",
 							);
-						}
-
-						await queueRsvpIntent(rsvp);
-						return rsvp;
+						return writeRsvp(parsed.authId, existing, {
+							status: hasCapacity ? "confirmed" : "waitlisted",
+						});
 					},
 				);
 			});
 		},
 
 		async cancel(input: unknown): Promise<Rsvp> {
+			const parsed = parseInput(adminCancelRsvpSchema, input);
 			return withOperationLock(em, "rsvp", async () => {
-				const parsed = parseInput(adminCancelRsvpSchema, input);
 				return withDomainLog(
 					logger,
 					"rsvp.cancel",
@@ -305,24 +301,21 @@ export function createRsvpApi(context: RsvpApiContext) {
 							parsed.actorAuthId,
 							CorePermission.UsersApprove,
 						);
-						await getUserOrThrow(parsed.targetAuthId);
-						const timestamp = now();
-						const rsvp = await writeRsvp(parsed.targetAuthId, {
+						const existing = await em.findOne(coreModels.rsvp, {
+							authId: parsed.targetAuthId,
+						});
+						return writeRsvp(parsed.targetAuthId, existing, {
 							status: "cancelled",
-							waitlistPosition: null,
-							cancelledAt: timestamp,
 							cancelledByAuthId: parsed.actorAuthId,
 						});
-						await renumberWaitlist();
-						return rsvp;
 					},
 				);
 			});
 		},
 
 		async setStatus(input: unknown): Promise<Rsvp> {
+			const parsed = parseInput(adminSetRsvpStatusSchema, input);
 			return withOperationLock(em, "rsvp", async () => {
-				const parsed = parseInput(adminSetRsvpStatusSchema, input);
 				return withDomainLog(
 					logger,
 					"rsvp.setStatus",
@@ -335,48 +328,29 @@ export function createRsvpApi(context: RsvpApiContext) {
 							parsed.actorAuthId,
 							CorePermission.UsersApprove,
 						);
-						await assertApprovedHacker(parsed.targetAuthId);
-						const timestamp = now();
-						const patch: Partial<Rsvp> =
-							parsed.status === "confirmed"
-								? {
-										status: "confirmed",
-										waitlistPosition: null,
-										confirmedAt: timestamp,
-										cancelledAt: null,
-										cancelledByAuthId: null,
-									}
-								: parsed.status === "waitlisted"
-									? {
-											status: "waitlisted",
-											waitlistPosition:
-												await nextWaitlistPosition(),
-											waitlistedAt: timestamp,
-											cancelledAt: null,
-											cancelledByAuthId: null,
-										}
-									: {
-											status: "cancelled",
-											waitlistPosition: null,
-											cancelledAt: timestamp,
-											cancelledByAuthId:
-												parsed.actorAuthId,
-										};
-						const rsvp = await writeRsvp(
+						if (parsed.status !== "cancelled")
+							await assertApprovedHacker(parsed.targetAuthId);
+						const existing = await em.findOne(coreModels.rsvp, {
+							authId: parsed.targetAuthId,
+						});
+						return writeRsvp(
 							parsed.targetAuthId,
-							patch,
+							existing,
+							parsed.status === "cancelled"
+								? {
+										status: "cancelled",
+										cancelledByAuthId: parsed.actorAuthId,
+									}
+								: { status: parsed.status },
 						);
-						await renumberWaitlist();
-						await queueRsvpIntent(rsvp);
-						return rsvp;
 					},
 				);
 			});
 		},
 
 		async promote(input: unknown): Promise<Rsvp> {
+			const parsed = parseInput(adminPromoteRsvpSchema, input);
 			return withOperationLock(em, "rsvp", async () => {
-				const parsed = parseInput(adminPromoteRsvpSchema, input);
 				return withDomainLog(
 					logger,
 					"rsvp.promote",
@@ -404,7 +378,11 @@ export function createRsvpApi(context: RsvpApiContext) {
 									authId: parsed.targetAuthId,
 									status: "waitlisted",
 								})
-							: sortWaitlist(await listAll())[0];
+							: await em.findOne(
+									coreModels.rsvp,
+									{ status: "waitlisted" },
+									{ orderBy: waitlistOrder },
+								);
 						if (!target) {
 							throw new HackKitError(
 								"NOT_FOUND",
@@ -412,17 +390,10 @@ export function createRsvpApi(context: RsvpApiContext) {
 							);
 						}
 						await assertApprovedHacker(target.authId);
-						const timestamp = now();
-						const rsvp = await writeRsvp(target.authId, {
+						return writeRsvp(target.authId, target, {
 							status: "confirmed",
-							waitlistPosition: null,
-							confirmedAt: timestamp,
-							promotedAt: timestamp,
 							promotedByAuthId: parsed.actorAuthId,
 						});
-						await renumberWaitlist();
-						await queueRsvpIntent(rsvp, parsed.actorAuthId);
-						return rsvp;
 					},
 				);
 			});

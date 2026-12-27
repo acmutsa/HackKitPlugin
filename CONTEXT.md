@@ -239,7 +239,7 @@ _Avoid_: **Organiser Approval** queue, **Hackathon Capacity**, automatic accepta
 - **HackKit CLI** merges plugin-owned Next.js routes into a **HackKit Web App** using generated re-export stubs and records ownership in **hackkit.lock**.
 - **HackKit CLI** runs from a **HackKit Web App** project directory (not a monorepo root) and reads that app’s `hackkit.config.ts` for plugins and database settings.
 - **HackKit CLI** uses the same **HackKit Logger** from `hackkit.config.ts` when run from a **HackKit Web App** directory, falling back to the environment-based default **Log Level** when `logger` is omitted.
-- **HackKit CLI** may explicitly seed configured roles into the app database, but it does not assign those roles to users.
+- **HackKit CLI** seeds configured roles with `db seed` without assigning them to users. The separate `setup-owner <user-id>` command grants the first owner role to a registered account. Subsequent grants use the admin console.
 - **HackKit CLI** explicitly generates or applies app-owned MikroORM migrations from the same entity collection as runtime. Plugin sync and application startup never apply migrations.
 - A **HackKit Plugin** may add capabilities to a **HackKit Web App** without changing **HackKit Core** source.
 - **HackKit Core** accepts an optional **HackKit Logger** at creation time; when omitted, a default console **HackKit Logger** applies with a configurable **Log Level** defaulting to `info` in development and `warn` in production unless overridden.
@@ -286,7 +286,7 @@ _Avoid_: **Organiser Approval** queue, **Hackathon Capacity**, automatic accepta
 - **Hackathon Capacity**, not **Group** membership, controls how many **Hackers** may receive **Organiser Approval**.
 - Organizers and judges are **Users** with **Roles**, not **Hackers**, unless they are also competing.
 - A **User** has one **Role** in v1.
-- Completing **Hacker Registration** assigns the hackathon’s default competitor **Role** from `hackkit.config.ts`; auth sign-up do not assign a **Role** by themselves.
+- Completing **Hacker Registration** assigns the default competitor **Role** from `hackkit.config.ts` to a **User** without a role. An explicit role assignment takes precedence. Auth sign-up alone does not assign a role.
 - A **Role** grants zero or more **Permissions**.
 - **Permissions** use namespaced keys so plugins can add capabilities without collisions.
 - **Admin Permission** is represented by `core.admin`.

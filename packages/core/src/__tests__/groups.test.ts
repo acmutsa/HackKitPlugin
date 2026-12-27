@@ -91,3 +91,14 @@ describe("groups", () => {
 		expect(hackkit.groups.listGroups()).toHaveLength(2);
 	});
 });
+
+it("assigns groups on automatic approval and skips disabled groups", async () => {
+	const hackkit = await createTestHackkit({
+		groups: ["a", { id: "disabled", enabled: false }, "b"],
+	});
+	for (const id of ["one", "two", "three"]) await seedHacker(hackkit, id);
+	const hackers = await Promise.all(
+		["one", "two", "three"].map((id) => hackkit.hackers.getHacker(id)),
+	);
+	expect(hackers.map((hacker) => hacker?.group)).toEqual(["a", "b", "a"]);
+});

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 const config = {
 	darkMode: ["class"],
@@ -7,6 +8,8 @@ const config = {
 		"./components/**/*.{ts,tsx}",
 		"./lib/**/*.{ts,tsx}",
 		"./node_modules/@hackkit/ui/dist/**/*.js",
+		"./node_modules/@hackkit/plugin-*/src/**/*.{ts,tsx}",
+		"./node_modules/@hackkit/plugin-*/app/**/*.{ts,tsx}",
 	],
 	theme: {
 		extend: {
@@ -52,7 +55,7 @@ const config = {
 			},
 		},
 	},
-	plugins: [require("tailwindcss-animate")],
+	plugins: [animate],
 } satisfies Config;
 
 export default config;

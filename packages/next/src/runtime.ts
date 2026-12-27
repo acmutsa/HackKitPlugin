@@ -33,6 +33,7 @@ export type CreateHackkitRuntimeFromConfigOptions<
 export type HackkitRuntime<
 	TPlugins extends readonly HackKitPlugin[] = readonly HackKitPlugin[],
 > = {
+	readonly authId: string | null;
 	hackkit: ReturnType<CoreRuntime<TPlugins>["createScope"]>["hackkit"];
 	pageGuards: PageGuards;
 	getAuthId(): Promise<string>;
@@ -43,7 +44,8 @@ export type HackkitRuntime<
 export type HackkitRuntimeHost<
 	TPlugins extends readonly HackKitPlugin[] = readonly HackKitPlugin[],
 > = {
-	core: Promise<CoreRuntime<TPlugins>>;
+	readonly core: Promise<CoreRuntime<TPlugins>>;
+	getSession(): Promise<CoreRuntime["auth"]["$Infer"]["Session"] | null>;
 	handler(request: Request): Promise<Response>;
 	getRuntime(): Promise<HackkitRuntime<TPlugins>>;
 };
@@ -57,11 +59,18 @@ export async function createHackkitRuntime<
 	const session = await options.core.auth.api.getSession({
 		headers: await headers(),
 	});
-	const { hackkit } = options.core.createScope(session?.user.id);
+	return bindRuntime(options, session?.user.id ?? null);
+}
+
+function bindRuntime<const TPlugins extends readonly HackKitPlugin[]>(
+	options: CreateHackkitRuntimeOptions<TPlugins>,
+	authId: string | null,
+): HackkitRuntime<TPlugins> {
+	const { hackkit } = options.core.createScope(authId ?? undefined);
 
 	async function getAuthId(): Promise<string> {
-		if (!session) redirect("/sign-in");
-		return session.user.id;
+		if (!authId) redirect("/sign-in");
+		return authId;
 	}
 
 	async function getCurrentUser(): Promise<User> {
@@ -80,6 +89,7 @@ export async function createHackkitRuntime<
 		getSettingValue,
 	});
 	return {
+		authId,
 		hackkit,
 		pageGuards,
 		getAuthId,
@@ -104,26 +114,49 @@ export function createHackkitRuntimeFromConfig<
 	const trustedOrigins = config.auth.trustedOrigins;
 	if (trustedOrigins && !Array.isArray(trustedOrigins))
 		throw new Error("HackKit HTTP requires a static trustedOrigins list.");
-	const core = initializeHackkit({
-		...config,
-		auth: {
-			...config.auth,
-			plugins: [...(config.auth.plugins ?? []), nextCookies()],
-		},
+	let core: Promise<CoreRuntime<TPlugins>> | undefined;
+	function getCore() {
+		return (core ??= initializeHackkit({
+			...config,
+			auth: {
+				...config.auth,
+				plugins: [...(config.auth.plugins ?? []), nextCookies()],
+			},
+		}).catch((error) => {
+			core = undefined;
+			throw error;
+		}));
+	}
+
+	const getSession = cache(async () => {
+		const requestHeaders = await headers();
+		// The default session is cookie-based. Custom auth plugins may use other headers.
+		if (
+			!config.auth.plugins?.length &&
+			!requestHeaders.get("cookie") &&
+			!requestHeaders.has("authorization")
+		)
+			return null;
+		const runtime = await getCore();
+		return runtime.auth.api.getSession({ headers: requestHeaders });
 	});
-	const getRuntime = cache(async () =>
-		createHackkitRuntime({
-			core: await core,
-			afterCurrentUser: options.afterCurrentUser,
-		}),
-	);
+	const getRuntime = cache(async () => {
+		const [runtime, session] = await Promise.all([getCore(), getSession()]);
+		return bindRuntime(
+			{ core: runtime, afterCurrentUser: options.afterCurrentUser },
+			session?.user.id ?? null,
+		);
+	});
 	let handler: ReturnType<typeof createHackkitHandler> | undefined;
 
 	return {
-		core,
+		get core() {
+			return getCore();
+		},
+		getSession,
 		getRuntime,
 		handler: async (request) => {
-			const runtime = await core;
+			const runtime = await getCore();
 			handler ??= createHackkitHandler({
 				runtime,
 				trustedOrigins: [

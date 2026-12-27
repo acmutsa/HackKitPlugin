@@ -23,7 +23,22 @@ export function createEmptyLockfile(): HackkitLockfile {
 
 export function readLockfile(content: string): HackkitLockfile {
 	const parsed = JSON.parse(content) as HackkitLockfile;
-	if (parsed.version !== 1 || !Array.isArray(parsed.plugins)) {
+	if (
+		parsed?.version !== 1 ||
+		!Array.isArray(parsed.plugins) ||
+		!parsed.plugins.every(
+			(plugin) =>
+				typeof plugin?.id === "string" &&
+				typeof plugin.package === "string" &&
+				typeof plugin.version === "string" &&
+				Array.isArray(plugin.routes) &&
+				plugin.routes.every(
+					(route) =>
+						typeof route?.host === "string" &&
+						typeof route.source === "string",
+				),
+		)
+	) {
 		throw new Error("Unsupported hackkit.lock format.");
 	}
 	return parsed;

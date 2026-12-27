@@ -1,5 +1,8 @@
 name: Templates and E2E
 
+permissions:
+    contents: read
+
 on:
     pull_request:
         paths:
@@ -13,6 +16,7 @@ on:
             - ".npmrc"
             - "pnpm-lock.yaml"
             - "turbo.json"
+            - "eslint.config.mjs"
             - ".github/workflows/integration.yml"
 
 jobs:
@@ -26,6 +30,9 @@ jobs:
                   node-version: "22.17.0"
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
+            - run: pnpm peers check
+            - run: pnpm audit --audit-level high
+            - run: pnpm lint
             - run: pnpm test
             - run: pnpm exec turbo run typecheck --filter='./packages/*'
 

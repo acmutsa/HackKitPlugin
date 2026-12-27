@@ -98,7 +98,10 @@ export async function loadHackkitConfig(
 	options: { cwd?: string } = {},
 ): Promise<NormalizedHackkitConfig> {
 	const { createJiti } = await import("jiti");
-	const jiti = createJiti(fileURLToPath(import.meta.url));
+	// CLI plugin edits reload this file in the same process.
+	const jiti = createJiti(fileURLToPath(import.meta.url), {
+		moduleCache: false,
+	});
 	const configPath = resolve(options.cwd ?? process.cwd(), configFile);
 	const module = await jiti.import(configPath);
 	const config = ((module as { default?: HackkitConfig }).default ??
@@ -107,7 +110,9 @@ export async function loadHackkitConfig(
 		return resolveHackkitConfig(config);
 	} catch (error) {
 		if (error instanceof Error) {
-			throw new Error(`${error.message} Config path: ${configPath}`);
+			throw new Error(`${error.message} Config path: ${configPath}`, {
+				cause: error,
+			});
 		}
 		throw error;
 	}

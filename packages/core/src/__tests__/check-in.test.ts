@@ -1,8 +1,4 @@
-import {
-	createTestHackkit,
-	createTestUser,
-	type TestHackkit,
-} from "../testing";
+import { createTestHackkit, createTestUser } from "../testing";
 import { describe, expect, it } from "vitest";
 import { CorePermission } from "../permissions";
 import { seedTestOwner } from "./seed-test-owner";
@@ -82,4 +78,65 @@ describe("hackkit access control and check-in", () => {
 			),
 		).rejects.toMatchObject({ code: "FORBIDDEN" });
 	});
+});
+
+it("validates partial event edits against stored times and permits clearing the host", async () => {
+	const kit = await createTestHackkit();
+	await seedTestOwner(kit);
+	const actorAuthId = "owner-auth";
+	const event = await kit.events.createEvent({
+		actorAuthId,
+		title: "Lunch",
+		description: "Food",
+		host: "ACM",
+		type: "meal",
+		hidden: true,
+		startTime: new Date("2026-05-24T13:00:00Z"),
+		endTime: new Date("2026-05-24T14:00:00Z"),
+	});
+	expect(await kit.events.listEvents()).toEqual([]);
+	expect(await kit.events.getEvent({ eventId: "missing" })).toBeNull();
+	expect(await kit.events.getEvent({ eventId: event.id })).toBeNull();
+	expect(await kit.events.listEvents({ actorAuthId })).toHaveLength(1);
+	const edit = { actorAuthId, eventId: event.id };
+	for (const patch of [
+		{ startTime: event.endTime },
+		{ endTime: event.startTime },
+	]) {
+		await expect(
+			kit.events.updateEvent({ ...edit, ...patch }),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+	}
+	await kit.events.updateEvent({ ...edit, host: null, hidden: false });
+	expect(await kit.events.listEvents()).toMatchObject([
+		{ host: null, startTime: event.startTime, endTime: event.endTime },
+	]);
+});
+
+it("accepts the built-in check-in permission when creating and editing volunteer roles", async () => {
+	const kit = await createTestHackkit();
+	await seedTestOwner(kit);
+	const actorAuthId = "owner-auth";
+	const role = await kit.roles.createRole({
+		actorAuthId,
+		name: "Volunteer",
+		position: 2,
+		permissions: [CorePermission.UsersCheckIn],
+	});
+	const updated = await kit.roles.updateRole({
+		actorAuthId,
+		roleId: role.id,
+		permissions: [CorePermission.EventsScan, CorePermission.UsersCheckIn],
+	});
+	expect(updated.permissions).toEqual([
+		CorePermission.EventsScan,
+		CorePermission.UsersCheckIn,
+	]);
+	await expect(
+		kit.roles.updateRole({
+			actorAuthId,
+			roleId: role.id,
+			permissions: ["missing-namespace"],
+		}),
+	).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
 });
