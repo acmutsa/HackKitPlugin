@@ -22,6 +22,7 @@ export async function requireRoleEntity(em: EntityManager, id: RoleId) {
 export function createRolesApi({
 	em,
 	accessControl,
+	defaultCompetitorRoleId,
 	id,
 	now,
 	getRoleOrThrow,
@@ -132,6 +133,11 @@ export function createRolesApi({
 				);
 				const role = await requireRoleEntity(em, parsed.roleId);
 				accessControl.assertCanManageRole(principal, role);
+				if (role.id === defaultCompetitorRoleId)
+					throw new HackKitError(
+						"INVALID_OPERATION",
+						"Choose a different default competitor role in the app config before deleting this role.",
+					);
 				const assigned = await em.findOne(
 					coreModels.user,
 					{ roleId: parsed.roleId },

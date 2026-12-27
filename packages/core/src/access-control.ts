@@ -23,18 +23,13 @@ export function createAccessControl(deps: AccessControlDeps) {
 		return { user, role: await getRoleOrThrow(user.roleId) };
 	}
 
-	function principalCanBypassHierarchy(principal: AccessPrincipal): boolean {
-		return hasSuperAdmin(principal.role.permissions);
-	}
-
 	function principalOutranks(
 		principal: AccessPrincipal,
 		role: Role,
 	): boolean {
-		return (
-			principalCanBypassHierarchy(principal) ||
-			principal.role.position < role.position
-		);
+		if (hasSuperAdmin(principal.role.permissions)) return true;
+		if (hasSuperAdmin(role.permissions)) return false;
+		return principal.role.position < role.position;
 	}
 
 	return {
