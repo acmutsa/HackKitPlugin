@@ -2,6 +2,19 @@
 
 A Next.js starter for hackathon registration and basic administration. It uses Core, Better Auth, HackKit UI, SQLite, and local file storage. It registers no plugins and needs no cloud-provider credentials.
 
+## Customize the landing page
+
+HackKit Weekend is a fictional student hackathon. The event information and agenda are examples. Registration, accounts, and the dashboard use your actual HackKit installation.
+
+1. Edit [lib/public-site-config.ts](lib/public-site-config.ts) to change the event, brand, links, and footer notice. Replace the sample `@example.com` address to enable email links on the help page.
+2. Edit `landing.schedule` using calendar dates in `YYYY-MM-DD` format. Write the session times in the venue’s time zone. The agenda is static and independent of the full template’s event management features.
+3. Replace the lorem ipsum paragraphs and numbered FAQ entries. Common topics include eligibility, team size, costs, equipment, project rules, judging, and accessibility. Edit the project tracks and ways to get involved.
+4. Replace the numbered sponsor labels with sponsor names. Add a `logo` to display it in place of the label. Add a `name` and optional `portrait` to each crew role. Import images from [app/_assets](app/_assets) just like the track illustrations.
+5. Set a list to `[]` to hide the section and any associated navigation link. Set `landing.about` or `landing.illustration` to `null` to remove it. The hero switches to one column without an illustration.
+6. Change the layout in [app/page.tsx](app/page.tsx) and [app/_site](app/_site). The illustrations, fonts, and font licenses are in [app/_assets](app/_assets). Replace [app/icon.svg](app/icon.svg) to change the site mark and browser icon.
+
+These edits require no migrations or seed data. The shared `PublicLandingPage` from `@hackkit/ui` is also available for simpler layouts.
+
 ## Local setup
 
 Use Node.js 22.17 or newer and pnpm 12.15.0. Run commands from the application directory.

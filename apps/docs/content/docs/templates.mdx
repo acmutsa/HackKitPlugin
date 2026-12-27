@@ -18,6 +18,8 @@ The examples live at `templates/nextjs-minimal` and `templates/nextjs-full`. Eac
 
 Minimal registers no plugins. It seeds participant and owner roles with Core permissions. Full registers Teams, Discord, and email notifications, with provider choices in its configuration.
 
+The minimal template includes HackKit Weekend, a fictional event site with a two-day agenda and project tracks. Edit `lib/public-site-config.ts` to replace the placeholder copy, FAQ entries, sponsor labels, crew roles, and contact address. The agenda is static. It needs no plugin or database records. The illustrations and fonts ship with the template.
+
 Reuse `@hackkit/ui` components when adapting a template. Keep event-specific copy and navigation in the application. Plugins contribute their declared schemas and HTTP contracts through the registry.
 
 For standalone projects, `hackkit init` uses the same templates and pins each HackKit dependency to the CLI version. Choose `--template full` to include the extra integrations. The default is minimal. Until the first npm release, run `pnpm test:distribution` from the repository to test both projects with locally packed packages.

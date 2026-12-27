@@ -165,6 +165,20 @@ async function verify(template) {
 	});
 	const manifest = await readJson(join(app, "package.json"));
 	assert.equal(manifest.name, template.id);
+	// The Next build covers imported assets, but not icons or font licenses.
+	const assets = ["icon.svg"];
+	if (template.id === "minimal") {
+		assets.push(
+			"_assets/barlow-LICENSE.txt",
+			"_assets/dm-sans-LICENSE.txt",
+		);
+	}
+	for (const file of assets) {
+		assert.deepEqual(
+			await readFile(join(app, "app", file)),
+			await readFile(join(template.directory, "app", file)),
+		);
+	}
 	assert.doesNotMatch(JSON.stringify(manifest), /workspace:/);
 	for (const [name, spec] of Object.entries(manifest.dependencies)) {
 		if (name.startsWith("@hackkit/")) assert.equal(spec, version);

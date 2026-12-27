@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { useMenu } from "./_site/use-menu";
 
 export function ProfileMenu({
 	name,
@@ -17,7 +18,7 @@ export function ProfileMenu({
 	isAdmin?: boolean;
 }) {
 	const router = useRouter();
-	const [isOpen, setIsOpen] = useState(false);
+	const { open: isOpen, setOpen: setIsOpen, container, trigger } = useMenu();
 	const [isSigningOut, setIsSigningOut] = useState(false);
 	const initials =
 		name
@@ -35,8 +36,9 @@ export function ProfileMenu({
 	}
 
 	return (
-		<div className="relative">
+		<div className="relative" ref={container}>
 			<button
+				ref={trigger}
 				type="button"
 				onClick={() => setIsOpen((value) => !value)}
 				className="flex items-center gap-2 rounded-full border bg-background px-2 py-1.5 text-sm font-medium shadow-sm transition hover:bg-muted"

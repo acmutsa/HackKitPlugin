@@ -1,9 +1,13 @@
 import Link from "next/link";
+import Image from "next/image";
 import { CorePermission } from "@hackkit/core";
 import { getAuthSession } from "@/lib/auth";
 import { getCurrentUser, getRuntime } from "@/lib/runtime";
 import { publicSiteConfig } from "@/lib/public-site-config";
 import { ProfileMenu } from "./profile-menu";
+import { Arrow } from "./_site/icons";
+import { EventNavigation } from "./_site/navigation";
+import styles from "./_site/site.module.css";
 
 async function getIsAdmin(authId: string) {
 	const runtime = await getRuntime();
@@ -17,59 +21,69 @@ export async function AppBar() {
 	const session = await getAuthSession();
 	const currentUser = session ? await getCurrentUser() : null;
 	const isAdmin = currentUser ? await getIsAdmin(currentUser.id) : false;
+	const { brand, landing, primaryAction, signedInAction } = publicSiteConfig;
+	const links = [
+		{ label: "About", href: "/#about", show: landing.about },
+		{
+			label: "Schedule",
+			href: "/#schedule",
+			show: landing.schedule.length,
+		},
+		{ label: "Tracks", href: "/#tracks", show: landing.tracks.length },
+		{ label: "FAQ", href: "/#faq", show: landing.faq.length },
+		{
+			label: "Sponsors",
+			href: "/#sponsors",
+			show: landing.sponsors.length,
+		},
+	]
+		.filter((item) => item.show)
+		.map(({ label, href }) => ({ label, href }));
 
 	return (
-		<header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-			<div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
-				<Link href="/" className="text-sm font-semibold tracking-tight">
-					{publicSiteConfig.brand.shortName}
+		<header className={styles.header}>
+			<div className={`${styles.wrap} ${styles.bar}`}>
+				<Link href="/" className={styles.brand}>
+					<Image
+						src="/icon.svg"
+						width={52}
+						height={52}
+						alt=""
+						unoptimized
+					/>
+					{brand.shortName}
 				</Link>
-				{session ? (
-					<nav className="flex flex-wrap items-center justify-end gap-4 text-sm">
-						{[
-							...publicSiteConfig.nav.public,
-							...publicSiteConfig.nav.participant,
-						].map((item) => (
+				<EventNavigation links={links} signedIn={!!session} />
+				<div className={styles.actions}>
+					{session ? (
+						<>
 							<Link
-								key={item.href}
-								href={item.href}
-								className="text-muted-foreground hover:text-foreground"
+								href={signedInAction.href}
+								className={styles.dashboard}
 							>
-								{item.label}
+								Dashboard <Arrow />
 							</Link>
-						))}
-						<ProfileMenu
-							name={session.user.name}
-							email={session.user.email}
-							image={currentUser?.image ?? session.user.image}
-							isAdmin={isAdmin}
-						/>
-					</nav>
-				) : (
-					<div className="flex flex-wrap items-center justify-end gap-3 text-sm">
-						{publicSiteConfig.nav.public.map((item) => (
+							<ProfileMenu
+								name={session.user.name}
+								email={session.user.email}
+								image={currentUser?.image ?? session.user.image}
+								isAdmin={isAdmin}
+							/>
+						</>
+					) : (
+						<>
+							<Link href="/sign-in" className={styles.signIn}>
+								Sign in
+							</Link>
 							<Link
-								key={item.href}
-								href={item.href}
-								className="text-muted-foreground hover:text-foreground"
+								href={primaryAction.href}
+								className={styles.button}
 							>
-								{item.label}
+								Register <Arrow />
 							</Link>
-						))}
-						<Link
-							href="/sign-in"
-							className="text-muted-foreground hover:text-foreground"
-						>
-							Sign in
-						</Link>
-						<Link
-							href={publicSiteConfig.landing.primaryAction.href}
-							className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground"
-						>
-							{publicSiteConfig.landing.primaryAction.label}
-						</Link>
-					</div>
-				)}
+						</>
+					)}
+				</div>
 			</div>
 		</header>
 	);
