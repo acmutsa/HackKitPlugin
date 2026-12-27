@@ -16,7 +16,7 @@
     "build": "next build",
     "verify": "pnpm sync && pnpm typecheck && pnpm build",
     "start": "next start",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
     "db:status": "node scripts/db.mjs status",
     "db:check": "node scripts/db.mjs check",
     "db:rollback": "node scripts/db.mjs rollback"

@@ -26,6 +26,7 @@ const files = [
 	"postcss.config.cjs",
 	"tailwind.config.ts",
 	"tsconfig.json",
+	"tsconfig.check.json",
 	"scripts/database.ts",
 	"scripts/db.mjs",
 ];
