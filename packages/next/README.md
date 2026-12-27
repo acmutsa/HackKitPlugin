@@ -4,7 +4,9 @@ Next.js request setup and page guards for HackKit. Core owns the HTTP endpoints 
 
 ## Runtime setup
 
-`createHackkitRuntimeFromConfig({ config, afterCurrentUser? })` returns a shared `core` promise, a request-local `getRuntime` factory, and an HTTP `handler`. Register `host.getRuntime` with `setHackkitRuntime` for package-owned plugin pages. The reference implementation is [the app runtime](../../templates/nextjs-full/lib/runtime.ts).
+`createHackkitRuntimeFromConfig({ config, afterCurrentUser? })` returns a lazy `core` promise, request-local `getSession` and `getRuntime` factories, and an HTTP `handler`. Register `host.getRuntime` with `setHackkitRuntime` for package-owned plugin pages. The reference implementation is [the app runtime](../../templates/nextjs-full/lib/runtime.ts).
+
+For a public header, use `await host.getSession()` to check whether to show account links. With default authentication, a request without cookies or authorization can skip database initialization. Use `await host.getRuntime()` when you need domain methods. Its `authId` can be null. Calling `getAuthId()` redirects anonymous visitors to sign in.
 
 The host initializes one Core ORM and Better Auth instance. Each server render resolves its session from Next headers and creates a fresh domain scope. React caches this runtime within that render. HTTP calls resolve the session from their Web Request and run their operation inside Core's native MikroORM RequestContext. Shared endpoint definitions never retain a request's actor or EntityManager.
 
@@ -21,6 +23,14 @@ Create a client with `createHackkitClient` from `@hackkit/core/http/client` and 
 Plugin sync generates page route reexports. Plugin components import their endpoint type from the plugin's `/client` entry and call `useHackkitClient<TeamsEndpoints>()`. The hook memoizes a native path client using the provider's base URL, headers, and optional fetch implementation. It requires no generated descriptors or runtime client registration. See the [integration guide](../../docs/guides/next-integration.md) for the full request and response behavior.
 
 Use `runtime.pageGuards` in server layouts. Common guards include `requireOnboardingAccess`, `requireParticipantAccess`, `requireApprovalPendingAccess`, `requirePermission`, and `requireNotBanned`. `getCurrentUser` reads the saved profile and optionally runs `afterCurrentUser`.
+
+## Uploads and exports
+
+Call `createFileHandlers({ getRuntime, getStorage })` in a [server-only module](../../templates/nextjs-minimal/lib/blob.ts). The [starter routes](../../templates/nextjs-minimal/app/api/files) mount `register` at POST `/api/files/register`, `upload` at PUT `/api/files/upload`, and `view` at GET `/api/files/view`. The UI helpers `uploadResumeFile` and `uploadProfilePhotoFile` return a stored file reference. Save that reference instead of a temporary upload URL.
+
+Direct storage adapters implement `writeObject` and return false on an existing key. Signed storage adapters omit `writeObject` and bind the declared upload size and content type when signing. Keep the bucket private. Profile photos are public through the app. Résumés require the owner or an account with `core.hackers.view`.
+
+The [CSV route](../../templates/nextjs-minimal/app/api/admin/export/route.ts) returns `exportUsersCsv(await getRuntime())`. The response streams every account after checking the session, suspension state, and `core.users.view` permission. Treat downloaded files as private registration data.
 
 ## Adding a browser operation
 

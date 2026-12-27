@@ -53,6 +53,8 @@ In the extracted directory, run `pnpm install`, `pnpm setup:local`, and `pnpm de
 
 Install Chromium once with `pnpm --filter @hackkit/e2e exec playwright install chromium`. Run one integration suite at a time. The tests use ports 33017 and 33018 and replace template build output. The [E2E guide](e2e/README.md) explains how to use disposable database servers.
 
+The [December 2026 review](docs/reviews/2026-12-27-quality-and-security.md) records the dependency audit, SQL and browser measurements, and checks that require a deployment environment.
+
 ## Demo, documentation, and community
 
 The [demo](apps/demo/README.md) uses a shared fictional event. Use fictional data only. Follow its local database instructions before running `pnpm dev:demo` on port 3001. The [documentation site](apps/docs/README.md) runs on port 3002 with `pnpm dev:docs`.
