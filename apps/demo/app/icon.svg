@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <title>HackKit</title>
+  <linearGradient id="fold" x1="0" y1="0" x2="0.45" y2="0.85">
+    <stop stop-color="#00b7f1"/>
+    <stop offset="1" stop-color="#0088c9"/>
+  </linearGradient>
+  <g transform="rotate(-8 192 237)" fill="white">
+    <rect x="40" y="97" width="304" height="282" rx="54" fill="#011ecc"/>
+    <rect x="132" y="126" width="126" height="29" rx="14.5"/>
+    <path stroke="white" stroke-width="5" stroke-linejoin="round" d="
+      M145 199 79 246v17l66 50v-28l-40-30 40-29Z
+      M207 183h21l-49 148h-22Z
+      M239 199l66 47v17l-66 50v-28l40-30-40-29Z"/>
+  </g>
+  <path fill="url(#fold)" d="M155 140 112 58C104 42 115 26 130 19Q149 10 160 29L209 121 195 135Z"/>
+  <path fill="#00b7f1" d="M154 132 206 24Q214 8 236 8C261 8 271 18 261 38L212 132Q210 137 204 137L160 142Q149 143 154 132Z"/>
+</svg>

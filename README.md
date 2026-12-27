@@ -1,5 +1,5 @@
 <p align="center" style="margin-bottom: 0px !important;">
-  <img width="200" src="https://github.com/acmutsa/HackKit/assets/38444224/07cf3752-36e5-4c72-b74b-cbb48da1cfd3" alt="Material Bread logo" align="center">
+  <img width="200" src="./apps/docs/app/icon.svg" alt="HackKit logo" align="center">
 </p>
 <h1 align="center" style="margin-top: 0px;font-weight:800">HackKit</h1>
 <h3 align="center"><b>Feature-packed Hackathon Managment Software That Just Works.</b><br></h3><br/>

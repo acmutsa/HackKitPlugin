@@ -2,6 +2,8 @@
 
 Next.js app using MikroORM, Core-owned Better Auth, HackKit UI, Teams, Discord verification, and notifications.
 
+Replace [app/icon.svg](app/icon.svg) to change the header logo and browser icon. Set the event and brand names in [lib/public-site-config.ts](lib/public-site-config.ts).
+
 ## Local setup
 
 Use Node.js 22.17 or newer and pnpm 12.15.0. Run commands from the application directory.
