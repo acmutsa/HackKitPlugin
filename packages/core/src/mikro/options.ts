@@ -1,9 +1,5 @@
 import type { Options, EntitySchema } from "@mikro-orm/core";
-import type { SqliteDriver } from "@mikro-orm/sqlite";
-import type { SqliteDriver as GenericSqliteDriver } from "@mikro-orm/sql";
-import type { LibSqlDriver } from "@mikro-orm/libsql";
-import type { MySqlDriver } from "@mikro-orm/mysql";
-import type { PostgreSqlDriver } from "@mikro-orm/postgresql";
+import type { AbstractSqlDriver } from "@mikro-orm/sql";
 import { Migrator } from "@mikro-orm/migrations";
 import {
 	createPluginRegistry,
@@ -12,12 +8,8 @@ import {
 } from "../plugins";
 import { assertAuthEntitySchema, type HackKitAuthOptions } from "./auth";
 
-export type HackKitDriver =
-	| SqliteDriver
-	| GenericSqliteDriver
-	| LibSqlDriver
-	| MySqlDriver
-	| PostgreSqlDriver;
+// Apps supply concrete drivers. Consumers of Core need only the shared SQL contract.
+export type HackKitDriver = AbstractSqlDriver;
 export type HackKitDatabaseOptions = Omit<
 	Partial<Options<HackKitDriver>>,
 	"entities" | "entitiesTs"
