@@ -14,6 +14,7 @@ import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import type { UserProfileFormValues } from "../types";
 import { cn } from "../lib/cn";
+import { FieldError } from "./form-fields";
 import { Button } from "./ui/button";
 import {
 	Card,
@@ -41,11 +42,6 @@ export type UserProfileSettingsFormProps = {
 	showDiscordHandle?: boolean;
 	className?: string;
 };
-
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
 
 function skillsToText(skills?: string[]) {
 	return (skills ?? []).join(", ");

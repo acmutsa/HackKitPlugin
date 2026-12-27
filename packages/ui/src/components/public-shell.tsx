@@ -287,7 +287,7 @@ export function PublicHelpPage({
 				<section className="grid gap-4 md:grid-cols-2">
 					{contacts.map((contact) => (
 						<a
-							key={contact.href}
+							key={`${contact.href}-${contact.label}`}
 							href={contact.href}
 							target={contact.external ? "_blank" : undefined}
 							rel={contact.external ? "noreferrer" : undefined}
@@ -421,7 +421,7 @@ export function ParticipantDashboard({
 						<div className="mt-4 grid gap-3 sm:grid-cols-2">
 							{resourceLinks.map((resource) => (
 								<a
-									key={resource.href}
+									key={`${resource.href}-${resource.label}`}
 									href={resource.href}
 									target={
 										resource.external ? "_blank" : undefined

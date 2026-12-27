@@ -1,7 +1,6 @@
 "use client";
 import { showHackkitError } from "../http-error";
 
-import * as React from "react";
 import { claimHackTagSchema, type User } from "@hackkit/core/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -10,6 +9,7 @@ import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import { cn } from "../lib/cn";
 import { usePersistedFormState } from "../lib/use-persisted-form-state";
+import { FieldError } from "./form-fields";
 import { Button } from "./ui/button";
 import {
 	Card,
@@ -32,11 +32,6 @@ export type HackTagFormProps = {
 	successRedirectTo?: string;
 	className?: string;
 };
-
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
 
 export function HackTagForm({
 	currentUser,

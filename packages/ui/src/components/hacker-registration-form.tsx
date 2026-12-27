@@ -20,13 +20,7 @@ import {
 } from "./ui/card";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "./ui/select";
+import { FieldError, SelectField } from "./form-fields";
 
 const hackerRegistrationFormSchema = registerHackerSchema.omit({
 	userId: true,
@@ -47,11 +41,6 @@ export type HackerRegistrationFormProps = {
 	uploadResume?: (file: File) => Promise<string>;
 };
 
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
-
 const DEFAULT_LEVEL_OF_STUDY = [
 	{ value: "high_school", label: "High school" },
 	{ value: "undergraduate", label: "Undergraduate" },
@@ -65,42 +54,6 @@ const DEFAULT_SOFTWARE_EXPERIENCE = [
 	{ value: "intermediate", label: "Intermediate" },
 	{ value: "advanced", label: "Advanced" },
 ];
-
-function SelectField({
-	label,
-	placeholder,
-	value,
-	onValueChange,
-	options,
-	error,
-}: {
-	label: string;
-	placeholder: string;
-	value?: string;
-	onValueChange: (value: string) => void;
-	options: readonly { value: string; label: string }[];
-	error?: string;
-}) {
-	const id = React.useId();
-	return (
-		<div className="space-y-2">
-			<Label htmlFor={id}>{label}</Label>
-			<Select value={value} onValueChange={onValueChange}>
-				<SelectTrigger id={id}>
-					<SelectValue placeholder={placeholder} />
-				</SelectTrigger>
-				<SelectContent>
-					{options.map((option) => (
-						<SelectItem key={option.value} value={option.value}>
-							{option.label}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-			<FieldError message={error} />
-		</div>
-	);
-}
 
 export function HackerRegistrationForm({
 	currentUser,
@@ -194,18 +147,11 @@ export function HackerRegistrationForm({
 					<div className="grid gap-4 md:grid-cols-2">
 						{schoolOptions ? (
 							<SelectField
+								control={form.control}
+								name="university"
 								label="University"
 								placeholder="Select school"
-								value={form.watch("university")}
-								onValueChange={(value) =>
-									form.setValue("university", value, {
-										shouldValidate: true,
-									})
-								}
 								options={schoolOptions}
-								error={
-									form.formState.errors.university?.message
-								}
 							/>
 						) : (
 							<div className="space-y-2">
@@ -224,16 +170,11 @@ export function HackerRegistrationForm({
 						)}
 						{majorOptions ? (
 							<SelectField
+								control={form.control}
+								name="major"
 								label="Major"
 								placeholder="Select major"
-								value={form.watch("major")}
-								onValueChange={(value) =>
-									form.setValue("major", value, {
-										shouldValidate: true,
-									})
-								}
 								options={majorOptions}
-								error={form.formState.errors.major?.message}
 							/>
 						) : (
 							<div className="space-y-2">
@@ -259,16 +200,11 @@ export function HackerRegistrationForm({
 							/>
 						</div>
 						<SelectField
+							control={form.control}
+							name="levelOfStudy"
 							label="Level of study"
 							placeholder="Select level"
-							value={form.watch("levelOfStudy")}
-							onValueChange={(value) =>
-								form.setValue("levelOfStudy", value, {
-									shouldValidate: true,
-								})
-							}
 							options={levelOfStudyOptions}
-							error={form.formState.errors.levelOfStudy?.message}
 						/>
 						<div className="space-y-2">
 							<Label htmlFor="hackathonsAttended">
@@ -290,35 +226,22 @@ export function HackerRegistrationForm({
 							/>
 						</div>
 						<SelectField
+							control={form.control}
+							name="softwareExperience"
 							label="Software experience"
 							placeholder="Select experience"
-							value={form.watch("softwareExperience")}
-							onValueChange={(value) =>
-								form.setValue("softwareExperience", value, {
-									shouldValidate: true,
-								})
-							}
 							options={softwareExperienceOptions}
-							error={
-								form.formState.errors.softwareExperience
-									?.message
-							}
 						/>
 					</div>
 
 					<div className="grid gap-4 md:grid-cols-2">
 						{heardFromOptions ? (
 							<SelectField
+								control={form.control}
+								name="heardFrom"
 								label="How did you hear about us?"
 								placeholder="Select source"
-								value={form.watch("heardFrom")}
-								onValueChange={(value) =>
-									form.setValue("heardFrom", value, {
-										shouldValidate: true,
-									})
-								}
 								options={heardFromOptions}
-								error={form.formState.errors.heardFrom?.message}
 							/>
 						) : (
 							<div className="space-y-2">

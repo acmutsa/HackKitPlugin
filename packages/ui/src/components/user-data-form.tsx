@@ -26,13 +26,7 @@ import {
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "./ui/select";
+import { FieldError, SelectField } from "./form-fields";
 import { Textarea } from "./ui/textarea";
 
 export type { UserDataFormValues };
@@ -77,47 +71,6 @@ function createUserDataFormSchema(options: UserDataOptions) {
 	});
 }
 
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
-
-function SelectField({
-	label,
-	placeholder,
-	value,
-	onValueChange,
-	options,
-	error,
-}: {
-	label: string;
-	placeholder: string;
-	value?: string;
-	onValueChange: (value: string) => void;
-	options: readonly { value: string; label: string }[];
-	error?: string;
-}) {
-	const id = React.useId();
-	return (
-		<div className="space-y-2">
-			<Label htmlFor={id}>{label}</Label>
-			<Select value={value} onValueChange={onValueChange}>
-				<SelectTrigger id={id}>
-					<SelectValue placeholder={placeholder} />
-				</SelectTrigger>
-				<SelectContent>
-					{options.map((option) => (
-						<SelectItem key={option.value} value={option.value}>
-							{option.label}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-			<FieldError message={error} />
-		</div>
-	);
-}
-
 export function UserDataFields({ form, userDataOptions }: FieldProps) {
 	const dietaryRestrictions = form.watch("dietaryRestrictions") ?? [];
 
@@ -136,64 +89,43 @@ export function UserDataFields({ form, userDataOptions }: FieldProps) {
 				</div>
 
 				<SelectField
+					control={form.control}
+					name="gender"
 					label="Gender"
 					placeholder="Select gender"
-					value={form.watch("gender")}
-					onValueChange={(value) =>
-						form.setValue("gender", value, { shouldValidate: true })
-					}
 					options={userDataOptions.gender}
-					error={form.formState.errors.gender?.message}
 				/>
 
 				<SelectField
+					control={form.control}
+					name="race"
 					label="Race"
 					placeholder="Select race"
-					value={form.watch("race")}
-					onValueChange={(value) =>
-						form.setValue("race", value, { shouldValidate: true })
-					}
 					options={userDataOptions.race}
-					error={form.formState.errors.race?.message}
 				/>
 
 				<SelectField
+					control={form.control}
+					name="ethnicity"
 					label="Ethnicity"
 					placeholder="Select ethnicity"
-					value={form.watch("ethnicity")}
-					onValueChange={(value) =>
-						form.setValue("ethnicity", value, {
-							shouldValidate: true,
-						})
-					}
 					options={userDataOptions.ethnicity}
-					error={form.formState.errors.ethnicity?.message}
 				/>
 
 				<SelectField
+					control={form.control}
+					name="shirtSize"
 					label="Shirt size"
 					placeholder="Select shirt size"
-					value={form.watch("shirtSize")}
-					onValueChange={(value) =>
-						form.setValue("shirtSize", value, {
-							shouldValidate: true,
-						})
-					}
 					options={userDataOptions.shirtSize}
-					error={form.formState.errors.shirtSize?.message}
 				/>
 
 				<SelectField
+					control={form.control}
+					name="countryOfResidence"
 					label="Country of residence"
 					placeholder="Select country"
-					value={form.watch("countryOfResidence")}
-					onValueChange={(value) =>
-						form.setValue("countryOfResidence", value, {
-							shouldValidate: true,
-						})
-					}
 					options={userDataOptions.countryOfResidence}
-					error={form.formState.errors.countryOfResidence?.message}
 				/>
 			</div>
 

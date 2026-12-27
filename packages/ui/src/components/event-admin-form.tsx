@@ -10,6 +10,7 @@ import { toDateTimeLocalValue } from "../lib/datetime-local";
 import { cn } from "../lib/cn";
 import { useHackKitUI } from "../provider";
 import type { EventAdminFormProps, EventFormValues } from "../types";
+import { FieldError } from "./form-fields";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
@@ -33,11 +34,6 @@ const emptyDefaults: EventFormValues = {
 	host: "",
 	hidden: false,
 };
-
-function FieldError({ message }: { message?: string }) {
-	if (!message) return null;
-	return <p className="text-sm font-medium text-destructive">{message}</p>;
-}
 
 function isValidDateTimeLocal(value: string): boolean {
 	const date = new Date(value);
