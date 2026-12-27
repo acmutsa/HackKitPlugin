@@ -70,6 +70,18 @@ describe("admin console reads", () => {
 		expect(overview.totalHackers).toBe(1);
 		expect(overview.approvedUsers).toBe(1);
 		expect(overview.recentUsers).toHaveLength(2);
+		const summary = await hackkit.admin.getOverview({
+			actorAuthId: "owner-auth",
+			recentUsers: "summary",
+		});
+		expect(summary).toEqual({
+			...overview,
+			recentUsers: overview.recentUsers.map(
+				({ user: { id, name, email } }) => ({
+					user: { id, name, email },
+				}),
+			),
+		});
 		expect(overview.recentSignups.at(-1)).toEqual({
 			date: "2026-05-24",
 			count: 2,

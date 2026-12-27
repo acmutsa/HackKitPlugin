@@ -4,6 +4,7 @@ import { coreModels } from "../models";
 import { CorePermission } from "../permissions";
 import type {
 	AdminOverview,
+	AdminOverviewSummary,
 	AdminUserExportRow,
 	AdminUserRecord,
 	AdminUserPage,
@@ -220,9 +221,39 @@ export function createAdminApi(context: AdminApiContext) {
 		});
 	}
 
+	async function getRecentUsers(summary: boolean) {
+		const options = { orderBy: newestFirst, limit: 10 };
+		if (summary) {
+			const rows = await em.find(
+				coreModels.user,
+				{},
+				{
+					...options,
+					fields: ["id", "name", "email"],
+					disableIdentityMap: true,
+				},
+			);
+			return rows.map(({ id, name, email }) => ({
+				user: { id, name, email },
+			}));
+		}
+		return hydrateUsers(
+			serialize(await em.find(coreModels.user, {}, options)),
+		);
+	}
+
+	function getOverview(input: {
+		actorAuthId: AuthId;
+		recentUsers: "summary";
+	}): Promise<AdminOverviewSummary>;
+	function getOverview(input: {
+		actorAuthId: AuthId;
+		recentUsers?: "full";
+	}): Promise<AdminOverview>;
 	async function getOverview(input: {
 		actorAuthId: AuthId;
-	}): Promise<AdminOverview> {
+		recentUsers?: "full" | "summary";
+	}): Promise<AdminOverviewSummary> {
 		await requirePermission(input.actorAuthId, CorePermission.Admin);
 		const start = new Date(now());
 		start.setUTCHours(0, 0, 0, 0);
@@ -259,9 +290,7 @@ export function createAdminApi(context: AdminApiContext) {
 				{ createdAt: { $gte: start } },
 				{ fields: ["createdAt"], disableIdentityMap: true },
 			),
-			em
-				.find(coreModels.user, {}, { orderBy: newestFirst, limit: 10 })
-				.then((users) => hydrateUsers(serialize(users))),
+			getRecentUsers(input.recentUsers === "summary"),
 		]);
 		const recentCounts = new Map(
 			recentSignups.map((item) => [item.date, item]),

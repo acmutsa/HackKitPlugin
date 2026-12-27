@@ -6,7 +6,10 @@ export const dynamic = "force-dynamic";
 export default async function AdminOverviewPage() {
 	const runtime = await getRuntime();
 	const actorAuthId = await runtime.getAuthId();
-	const overview = await runtime.hackkit.admin.getOverview({ actorAuthId });
+	const overview = await runtime.hackkit.admin.getOverview({
+		actorAuthId,
+		recentUsers: "summary",
+	});
 
 	return (
 		<main className="space-y-6">

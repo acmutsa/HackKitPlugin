@@ -1,7 +1,7 @@
 "use client";
 
 import type {
-	AdminOverview,
+	AdminOverviewSummary,
 	AdminUserRecord,
 	AdminUserSummary,
 	AdminUserPage,
@@ -21,7 +21,7 @@ import { Button } from "./ui/button";
 import { AdminUserActions, AdminRoleManager } from "./admin-console-controls";
 
 export type AdminOverviewPanelProps = {
-	overview: AdminOverview;
+	overview: AdminOverviewSummary;
 	showEventOperations?: boolean;
 };
 
@@ -30,6 +30,10 @@ export function AdminOverviewPanel({
 	showEventOperations = true,
 }: AdminOverviewPanelProps) {
 	const { Link, routes } = useHackKitNavigation();
+	const maxSignups = Math.max(
+		1,
+		...overview.recentSignups.map((day) => day.count),
+	);
 	const stats = [
 		["Registrations", overview.totalUsers],
 		["Hackers", overview.totalHackers],
@@ -67,7 +71,7 @@ export function AdminOverviewPanel({
 					<CardHeader>
 						<CardTitle>Recent Signups</CardTitle>
 						<CardDescription>
-							New accounts over the last seven days.
+							New accounts over the last seven days (UTC).
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
@@ -84,7 +88,7 @@ export function AdminOverviewPanel({
 										<div
 											className="h-full rounded-full bg-primary"
 											style={{
-												width: `${Math.min(100, item.count * 12)}%`,
+												width: `${(item.count / maxSignups) * 100}%`,
 											}}
 										/>
 									</div>
@@ -109,7 +113,7 @@ export function AdminOverviewPanel({
 							<Link
 								key={record.user.id}
 								href={routes.admin.userDetail(record.user.id)}
-								className="block rounded-md border p-3 hover:bg-muted"
+								className="block break-words rounded-md border p-3 hover:bg-muted"
 							>
 								<div className="font-medium">
 									{record.user.name}

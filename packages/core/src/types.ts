@@ -95,6 +95,11 @@ export type AdminOverview = {
 	recentUsers: AdminUserRecord[];
 };
 
+/** The dashboard only needs account links, without registration or suspension details. */
+export type AdminOverviewSummary = Omit<AdminOverview, "recentUsers"> & {
+	recentUsers: { user: Pick<User, "id" | "name" | "email"> }[];
+};
+
 export type AdminUserExportRow = {
 	id: User["id"];
 	email: string;

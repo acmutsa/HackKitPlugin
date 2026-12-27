@@ -119,6 +119,7 @@ export type {
 	UserData,
 	UserId,
 	AdminOverview,
+	AdminOverviewSummary,
 	AdminUserExportRow,
 	AdminUserRecord,
 	AdminUserPage,
