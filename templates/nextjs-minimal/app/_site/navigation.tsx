@@ -7,10 +7,10 @@ import styles from "./site.module.css";
 
 export function EventNavigation({
 	links,
-	signedIn,
+	dashboardHref,
 }: {
 	links: PublicShellLink[];
-	signedIn: boolean;
+	dashboardHref?: string;
 }) {
 	const { open, setOpen, container, trigger } = useMenu();
 	return (
@@ -59,10 +59,10 @@ export function EventNavigation({
 				>
 					Help
 				</Link>
-				{signedIn && (
+				{dashboardHref && (
 					<Link
 						className={styles.compactOnly}
-						href="/dashboard"
+						href={dashboardHref}
 						onClick={() => setOpen(false)}
 					>
 						Dashboard
@@ -70,10 +70,10 @@ export function EventNavigation({
 				)}
 				<Link
 					className={styles.mobileOnly}
-					href={signedIn ? "/settings" : "/sign-in"}
+					href={dashboardHref ? "/settings" : "/sign-in"}
 					onClick={() => setOpen(false)}
 				>
-					{signedIn ? "Settings" : "Sign in"}
+					{dashboardHref ? "Settings" : "Sign in"}
 				</Link>
 			</nav>
 		</div>
