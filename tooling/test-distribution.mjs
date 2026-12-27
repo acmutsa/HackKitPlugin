@@ -197,10 +197,23 @@ async function verify(template) {
 		/already exists/,
 	);
 	assert.equal(await readFile(join(app, ".env"), "utf8"), secret);
+	const productionEnv = {
+		...testEnvironment(template, join(app, ".data")),
+		HACKKIT_MIGRATIONS_PATH: "db/migrations/sqlite",
+	};
 	if (template.id === "full") {
+		await run(app, "pnpm", ["install"]);
+		await writeFile(join(app, ".env"), `${secret}\nNODE_ENV=production\n`);
+		await assert.rejects(
+			exec(cli, ["setup-local"], {
+				cwd: app,
+				env: { ...productionEnv, NODE_ENV: undefined },
+			}),
+			/Local setup is unavailable in production/,
+		);
+
 		// Reproduce an extracted archive where the user has copied .env.example.
 		await writeFile(join(app, ".env"), example);
-		await run(app, "pnpm", ["install"]);
 		await assert.rejects(
 			exec("pnpm", ["setup:local"], {
 				cwd: app,
@@ -231,8 +244,7 @@ async function verify(template) {
 	await run(app, "pnpm", ["db:check"]);
 	await run(app, "pnpm", ["typecheck"]);
 	await run(app, "pnpm", ["build"], {
-		...testEnvironment(template, join(app, ".data")),
-		HACKKIT_MIGRATIONS_PATH: "db/migrations/sqlite",
+		...productionEnv,
 		NPM_CONFIG_USERCONFIG: config,
 	});
 	const css = join(app, ".next/static/css");

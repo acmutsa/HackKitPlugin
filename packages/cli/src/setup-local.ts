@@ -8,6 +8,11 @@ import { loadConfig } from "./cli-config";
 const database = ".data/web.db";
 const migrations = "db/migrations/sqlite";
 
+function assertLocalSetupAllowed() {
+	if (process.env.NODE_ENV === "production")
+		throw new Error("Local setup is unavailable in production.");
+}
+
 async function inspect(path: string) {
 	try {
 		return await lstat(path);
@@ -82,10 +87,11 @@ export function runPnpm(cwd: string, ...args: string[]) {
 
 export async function setupLocal() {
 	const cwd = process.cwd();
-	if (process.env.NODE_ENV === "production")
-		throw new Error("Local setup is unavailable in production.");
+	assertLocalSetupAllowed();
 	const { SqliteDriver } = await import("@mikro-orm/sqlite");
 	const config = await loadConfig("hackkit.config.ts");
+	// The project's .env files can set NODE_ENV when the shell leaves it unset.
+	assertLocalSetupAllowed();
 	if (
 		config.database.driver !== SqliteDriver ||
 		config.database.dbName !== resolve(database) ||
