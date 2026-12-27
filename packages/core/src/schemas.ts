@@ -4,9 +4,11 @@ import {
 	defaultUserDataOptions,
 } from "./user-data-options";
 
-export const permissionKeySchema = z
-	.string()
-	.regex(/^[a-z0-9_-]+\.[a-z0-9_.-]+$/);
+export const permissionKeySchema = z.templateLiteral([
+	z.string().regex(/^[a-z0-9_-]+$/),
+	".",
+	z.string().regex(/^[a-zA-Z0-9_.-]+$/),
+]);
 export const authIdSchema = z.string().min(1);
 export const roleIdSchema = z.string().min(1);
 export const hackTagSchema = z
@@ -28,8 +30,8 @@ export const updateUserProfileSchema = z.object({
 				.regex(/^\/\S+$/),
 			z.literal(""),
 		])
-		.optional()
-		.transform((value) => (value === "" ? undefined : value)),
+		.transform((value) => (value === "" ? undefined : value))
+		.optional(),
 	hackTag: hackTagSchema.optional(),
 	bio: z.string().max(500).optional(),
 	pronouns: z.string().max(40).optional(),

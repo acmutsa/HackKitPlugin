@@ -37,6 +37,7 @@ export function createEventEndpoints(run: RequestRunner) {
 			async ({ hackkit, actorAuthId }, input) =>
 				hackkit.events.updateEvent({
 					...input,
+					host: input.host ?? null,
 					startTime: new Date(input.startTime),
 					endTime: new Date(input.endTime),
 					actorAuthId,

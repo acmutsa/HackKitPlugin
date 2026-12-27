@@ -13,23 +13,17 @@ import {
 	type HackKitPlugin,
 	type PluginApiMap,
 } from "./plugins";
-import {
-	assignRoleSchema,
-	createRoleSchema,
-	deleteRoleSchema,
-	registerHackerSchema,
-	updateRoleSchema,
-} from "./schemas";
+import { registerHackerSchema } from "./schemas";
 import type {
 	AuthId,
 	Hacker,
-	PermissionKey,
 	Role,
 	RoleId,
 	User,
 	UserData,
 	UserId,
 } from "./types";
+import { createRolesApi, requireRoleEntity } from "./functions/roles";
 import { createUsersApi } from "./functions/users";
 import { createEventsApi, createEventSchemas } from "./functions/events";
 import { createDefinitionMap, createSettingsApi } from "./functions/settings";
@@ -101,15 +95,11 @@ export function createHackkitFactory<
 		const notificationsApi = createNotificationsApi({ em, now });
 
 		async function getUserOrThrow(authId: AuthId): Promise<User> {
-			const user = await readUser(em, { id: authId });
-			if (!user) throw new HackKitError("NOT_FOUND", "User not found.");
-			return user;
+			return serialize(await requireUserEntity(em, authId));
 		}
 
 		async function getRoleOrThrow(roleId: RoleId): Promise<Role> {
-			const role = await em.findOne(coreModels.role, { id: roleId });
-			if (!role) throw new HackKitError("NOT_FOUND", "Role not found.");
-			return serialize(role);
+			return serialize(await requireRoleEntity(em, roleId));
 		}
 
 		const accessControl = createAccessControl({
@@ -305,187 +295,7 @@ export function createHackkitFactory<
 				},
 			},
 
-			roles: {
-				async listRoles(input?: {
-					actorAuthId?: AuthId;
-				}): Promise<Role[]> {
-					if (input?.actorAuthId)
-						await accessControl.requirePermission(
-							input.actorAuthId,
-							CorePermission.RolesView,
-						);
-					return serialize(
-						await em.find(
-							coreModels.role,
-							{},
-							{ orderBy: { position: "asc" } },
-						),
-					);
-				},
-
-				async getRole(roleId: RoleId): Promise<Role | null> {
-					const record = await em.findOne(coreModels.role, {
-						id: roleId,
-					});
-					return record ? serialize(record) : null;
-				},
-
-				async createRole(input: unknown): Promise<Role> {
-					return withOperationLock(em, "roles", async () => {
-						const parsed = parseInput(createRoleSchema, input);
-						const principal = await accessControl.requirePermission(
-							parsed.actorAuthId,
-							CorePermission.RolesCreate,
-						);
-						const rolePosition = {
-							...principal.role,
-							position: parsed.position,
-						};
-						accessControl.assertCanManageRole(
-							principal,
-							rolePosition,
-						);
-						accessControl.assertCanGrantPermissions(
-							principal,
-							parsed.permissions as PermissionKey[],
-						);
-						const existingName = await em.findOne(coreModels.role, {
-							name: parsed.name,
-						});
-						if (existingName)
-							throw new HackKitError(
-								"CONFLICT",
-								"Role name already exists.",
-							);
-						const timestamp = now();
-						{
-							const created = em.create(coreModels.role, {
-								id: parsed.id ?? id(),
-								name: parsed.name,
-								position: parsed.position,
-								permissions:
-									parsed.permissions as PermissionKey[],
-								color: parsed.color,
-								createdAt: timestamp,
-								updatedAt: timestamp,
-							});
-							await em.flush();
-							return serialize(created);
-						}
-					});
-				},
-
-				async updateRole(input: unknown): Promise<Role> {
-					return withOperationLock(em, "roles", async () => {
-						const parsed = parseInput(updateRoleSchema, input);
-						const principal = await accessControl.requirePermission(
-							parsed.actorAuthId,
-							CorePermission.RolesUpdate,
-						);
-						const role = await getRoleOrThrow(parsed.roleId);
-						accessControl.assertCanManageRole(principal, role);
-						if (parsed.position !== undefined)
-							accessControl.assertCanManageRole(principal, {
-								...role,
-								position: parsed.position,
-							});
-						if (parsed.permissions)
-							accessControl.assertCanGrantPermissions(
-								principal,
-								parsed.permissions as PermissionKey[],
-							);
-						const updated = await em.findOne(coreModels.role, {
-							id: parsed.roleId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									name: parsed.name,
-									position: parsed.position,
-									permissions: parsed.permissions as
-										PermissionKey[] | undefined,
-									color: parsed.color,
-									updatedAt: now(),
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"Role not found.",
-							);
-						return serialize(updated);
-					});
-				},
-
-				async deleteRole(input: unknown): Promise<void> {
-					return withOperationLock(em, "roles", async () => {
-						const parsed = parseInput(deleteRoleSchema, input);
-						const principal = await accessControl.requirePermission(
-							parsed.actorAuthId,
-							CorePermission.RolesDelete,
-						);
-						const role = await getRoleOrThrow(parsed.roleId);
-						accessControl.assertCanManageRole(principal, role);
-						const usersWithRole = await em.find(
-							coreModels.user,
-							{ roleId: parsed.roleId },
-							{ limit: 1 },
-						);
-						if (usersWithRole.length > 0)
-							throw new HackKitError(
-								"INVALID_OPERATION",
-								"Cannot delete a role assigned to users.",
-							);
-						await em.nativeDelete(coreModels.role, {
-							id: parsed.roleId,
-						});
-					});
-				},
-
-				async assignRoleToUser(input: unknown): Promise<User> {
-					return withOperationLock(em, "roles", async () => {
-						const parsed = parseInput(assignRoleSchema, input);
-						const principal = await accessControl.requirePermission(
-							parsed.actorAuthId,
-							CorePermission.RolesAssign,
-						);
-						const target = await getUserOrThrow(
-							parsed.targetAuthId,
-						);
-						const nextRole = await getRoleOrThrow(parsed.roleId);
-						accessControl.assertCanManageRole(principal, nextRole);
-						if (target.roleId)
-							accessControl.assertCanManageRole(
-								principal,
-								await getRoleOrThrow(target.roleId),
-							);
-						const updated = await em.findOne(coreModels.user, {
-							id: parsed.targetAuthId,
-						});
-						if (updated) {
-							em.assign(
-								updated,
-								{
-									roleId: parsed.roleId,
-									updatedAt: now(),
-								},
-								{ ignoreUndefined: true },
-							);
-							await em.flush();
-						}
-						if (!updated)
-							throw new HackKitError(
-								"NOT_FOUND",
-								"User not found.",
-							);
-						return getUserOrThrow(parsed.targetAuthId);
-					});
-				},
-			},
+			roles: createRolesApi(runtimeContext),
 		};
 
 		return hackkit as typeof hackkit & { plugins: PluginApiMap<TPlugins> };

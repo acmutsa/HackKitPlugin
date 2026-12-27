@@ -30,11 +30,14 @@ export async function seedRoles(
 	const insertedRoleIds: string[] = [];
 	const skippedRoleIds: string[] = [];
 
+	const existing = await em.find(
+		coreModels.role,
+		{ id: { $in: options.roles.map((role) => role.id) } },
+		{ fields: ["id"] },
+	);
+	const ids = new Set(existing.map((role) => role.id));
 	for (const role of options.roles) {
-		const existing = await em.findOne(coreModels.role, {
-			id: role.id,
-		});
-		if (existing) {
+		if (ids.has(role.id)) {
 			skippedRoleIds.push(role.id);
 			continue;
 		}
@@ -45,9 +48,10 @@ export async function seedRoles(
 			createdAt: timestamp,
 			updatedAt: timestamp,
 		});
-		await em.flush();
+		ids.add(role.id);
 		insertedRoleIds.push(role.id);
 	}
 
+	if (insertedRoleIds.length) await em.flush();
 	return { insertedRoleIds, skippedRoleIds };
 }
