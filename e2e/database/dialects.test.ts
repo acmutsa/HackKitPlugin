@@ -192,10 +192,18 @@ for (const target of targets) {
 						);
 						owner.roleId = "core.owner";
 						await ownerScope.em.flush();
-						await ownerScope.hackkit.settings.set({
+						await ownerScope.hackkit.settings.setMany({
 							actorAuthId: ownerId,
-							key: CoreSetting.MaximumRegistrations,
-							value: 1,
+							values: [
+								{
+									key: CoreSetting.MaximumRegistrations,
+									value: 1,
+								},
+								{
+									key: CoreSetting.HackathonCapacity,
+									value: 1,
+								},
+							],
 						});
 						const ids = [];
 						for (const name of ["One", "Two"]) {
@@ -250,6 +258,23 @@ for (const target of targets) {
 							.em.findOneOrFail(coreModels.hacker, {
 								userId: { $in: ids },
 							});
+						const admin = ownerScope.hackkit.admin;
+						expect(
+							await admin.getOverview({ actorAuthId: ownerId }),
+						).toMatchObject({
+							totalHackers: 1,
+							approvedUsers: 1,
+							bannedUsers: 0,
+						});
+						const owners = await admin.listUsersPage({
+							actorAuthId: ownerId,
+							query: "OWNER@",
+						});
+						expect(owners.total).toBe(1);
+						expect(owners.users[0]).toMatchObject({
+							user: { id: ownerId },
+							role: { id: "core.owner" },
+						});
 						const participant = core.createScope(hacker.userId);
 						const profile = await participant.hackkit.users.getUser(
 							hacker.userId,

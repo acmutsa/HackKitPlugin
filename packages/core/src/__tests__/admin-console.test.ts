@@ -79,6 +79,13 @@ describe("admin console reads", () => {
 			query: " PARTICIPANT@ ",
 		});
 		expect(page.total).toBe(1);
+		for (const query of ["p_t", "%", "p't"]) {
+			const result = await hackkit.admin.listUsersPage({
+				actorAuthId: "owner-auth",
+				query,
+			});
+			expect(result).toMatchObject({ total: 0, users: [] });
+		}
 		expect(page.users[0]).toMatchObject({
 			user: { id: "participant-auth" },
 			role: { name: "Hacker" },

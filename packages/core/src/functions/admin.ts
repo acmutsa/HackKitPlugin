@@ -1,4 +1,4 @@
-import { serialize, sql } from "@mikro-orm/core";
+import { raw, serialize } from "@mikro-orm/core";
 import type { HackkitRuntimeContext } from "../hackkit-context";
 import { coreModels } from "../models";
 import { CorePermission } from "../permissions";
@@ -110,19 +110,24 @@ export function createAdminApi(context: AdminApiContext) {
 		await requirePermission(input.actorAuthId, CorePermission.UsersView);
 		const pageSize = 50;
 		const query = input.query?.trim().slice(0, 255) ?? "";
-		const pattern = { $like: `%${query.toLowerCase()}%` };
-		const where = () =>
-			query
-				? {
-						$or: [
-							{ [sql.lower("name")]: pattern },
-							{ [sql.lower("email")]: pattern },
-							{ hackTag: pattern },
-						],
-					}
-				: {};
+		// Treat underscores in HackTags and percent signs in email as literal text.
+		const pattern = `%${query.toLowerCase().replace(/[!%_]/g, "!$&")}%`;
+		const where = () => {
+			if (!query) return {};
+			const properties = em.getMetadata(coreModels.user).properties;
+			const fields = ["name", "email", "hackTag"] as const;
+			return {
+				$or: fields.map((field) => ({
+					[raw("lower(??) like ? escape '!'", [
+						properties[field].fieldNames[0],
+						pattern,
+					])]: [],
+				})),
+			};
+		};
 		const total = await em.count(coreModels.user, where());
 		const pages = Math.max(1, Math.ceil(total / pageSize));
+		if (total === 0) return { page: 1, pages, total, query, users: [] };
 		const requested = input.page ?? 1;
 		const page = Number.isSafeInteger(requested)
 			? Math.max(1, Math.min(requested, pages))
