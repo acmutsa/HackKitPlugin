@@ -74,7 +74,7 @@ export const actorSchema = z.object({ actorAuthId: authIdSchema });
 
 export const createRoleSchema = actorSchema.extend({
 	id: roleIdSchema.optional(),
-	name: z.string().min(1).max(50),
+	name: z.string().trim().min(1).max(50),
 	position: z.number().int().nonnegative(),
 	permissions: z.array(permissionKeySchema),
 	color: z.string().optional(),
@@ -82,10 +82,10 @@ export const createRoleSchema = actorSchema.extend({
 
 export const updateRoleSchema = actorSchema.extend({
 	roleId: roleIdSchema,
-	name: z.string().min(1).max(50).optional(),
+	name: z.string().trim().min(1).max(50).optional(),
 	position: z.number().int().nonnegative().optional(),
 	permissions: z.array(permissionKeySchema).optional(),
-	color: z.string().optional(),
+	color: z.string().nullish(),
 });
 
 export const deleteRoleSchema = actorSchema.extend({ roleId: roleIdSchema });

@@ -42,6 +42,12 @@ it("requires a super admin to manage super admin roles regardless of their displ
 		targetAuthId: actorAuthId,
 		roleId: organizer.id,
 	});
+	expect(
+		await kit.accessControl.hasPermission(
+			actorAuthId,
+			CorePermission.SuperAdmin,
+		),
+	).toBe(false);
 	const otherOwner = await kit.roles.createRole({
 		...owner,
 		name: "Other owner",
@@ -62,4 +68,55 @@ it("requires a super admin to manage super admin roles regardless of their displ
 			permissions: [],
 		}),
 	).resolves.toMatchObject({ permissions: [] });
+});
+
+it("limits delegated role grants to the permissions the manager holds", async () => {
+	const kit = await createTestHackkit();
+	await seedTestOwner(kit);
+	const owner = { actorAuthId: "owner-auth" };
+	const actorAuthId = "role-manager";
+	await createTestUser(kit, {
+		authId: actorAuthId,
+		name: "Manager",
+		email: "manager@example.com",
+	});
+	const manager = await kit.roles.createRole({
+		...owner,
+		name: "Manager",
+		position: 1,
+		permissions: [
+			CorePermission.RolesCreate,
+			CorePermission.RolesUpdate,
+			CorePermission.UsersView,
+		],
+	});
+	await kit.roles.assignRoleToUser({
+		...owner,
+		targetAuthId: actorAuthId,
+		roleId: manager.id,
+	});
+	const role = await kit.roles.createRole({
+		actorAuthId,
+		name: "Reader",
+		color: "#ccc",
+		position: 2,
+		permissions: [CorePermission.UsersView],
+	});
+	await expect(
+		kit.roles.updateRole({
+			actorAuthId,
+			roleId: role.id,
+			permissions: [CorePermission.Admin],
+		}),
+	).rejects.toMatchObject({ code: "FORBIDDEN" });
+	await expect(
+		kit.roles.updateRole({
+			actorAuthId,
+			roleId: role.id,
+			color: null,
+		}),
+	).resolves.toMatchObject({
+		color: null,
+		permissions: [CorePermission.UsersView],
+	});
 });

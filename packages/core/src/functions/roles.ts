@@ -164,6 +164,10 @@ export function createRolesApi({
 				const target = await requireUserEntity(em, parsed.targetAuthId);
 				const nextRole = await getRoleOrThrow(parsed.roleId);
 				accessControl.assertCanManageRole(principal, nextRole);
+				accessControl.assertCanGrantPermissions(
+					principal,
+					nextRole.permissions,
+				);
 				if (target.roleId)
 					accessControl.assertCanManageRole(
 						principal,
