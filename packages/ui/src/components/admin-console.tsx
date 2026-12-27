@@ -5,6 +5,7 @@ import type {
 	AdminUserRecord,
 	AdminUserSummary,
 	AdminUserPage,
+	PermissionKey,
 	Role,
 } from "@hackkit/core/client";
 import { LocalDateTime } from "./local-date-time";
@@ -505,7 +506,7 @@ export function AdminUserDetail({
 
 export type AdminRolesPanelProps = {
 	roles: Role[];
-	permissions: string[];
+	permissions: readonly PermissionKey[];
 };
 
 export function AdminRolesPanel(props: AdminRolesPanelProps) {

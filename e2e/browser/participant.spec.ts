@@ -108,6 +108,39 @@ test("a seeded owner can open basic administration", async ({
 	await expect(page.getByRole("table")).toContainText(owner.email);
 });
 
+test("organizers can save registered permissions and clear a role color", async ({
+	app,
+	page,
+	request,
+}) => {
+	const owner = await signup(request, app.baseURL);
+	await databaseAction(app, "promote", owner.id);
+	await signIn(page, owner);
+	await page.goto("/admin/roles");
+	const create = page.getByRole("form", { name: "Create Role" });
+	await create.getByLabel("Name", { exact: true }).fill("Guide");
+	await create.getByLabel("Color").fill("#123456");
+	const permission =
+		app.template.id === "full" ? "teams.invite.send" : "core.users.checkIn";
+	await create.getByRole("checkbox", { name: permission }).click();
+	await create.getByRole("button", { name: "Create Role" }).click();
+
+	const edit = page.getByRole("form", { name: "Edit Guide" });
+	await expect(
+		edit.getByRole("checkbox", { name: permission }),
+	).toBeChecked();
+	await edit.getByLabel("Name", { exact: true }).fill("Volunteer");
+	await edit.getByLabel("Color").clear();
+	await edit.getByRole("button", { name: "Update Role" }).click();
+	const updated = page.getByRole("form", { name: "Edit Volunteer" });
+	await expect(updated).toBeVisible();
+	await page.reload();
+	await expect(updated.getByLabel("Color")).toHaveValue("");
+	await expect(
+		updated.getByRole("checkbox", { name: permission }),
+	).toBeChecked();
+});
+
 test("capacity warns below current approvals and accepts an unlimited value", async ({
 	app,
 	page,
