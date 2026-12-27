@@ -17,7 +17,10 @@ export function createHackkitHandler(options: {
 	const logger = createLogger(options.logger);
 	const onUnexpectedError =
 		options.onUnexpectedError ??
-		((error) => logger.log("error", "HackKit HTTP request failed.", error));
+		(() =>
+			logger.log("error", "HackKit HTTP request failed.", {
+				errorCode: "INTERNAL_SERVER_ERROR",
+			}));
 	const sessionHeaders = new WeakMap<Request, Headers>();
 	const run: RequestRunner = async (request, operation) => {
 		const session = await options.runtime.auth.api.getSession({

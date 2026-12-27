@@ -35,8 +35,7 @@ export async function withDomainLog<T>(
 			logDomain(logger, "error", action, {
 				...context,
 				outcome: "error",
-				errorMessage:
-					error instanceof Error ? error.message : "Unknown error",
+				errorCode: "INTERNAL_SERVER_ERROR",
 			});
 		}
 		throw error;
