@@ -24,7 +24,7 @@ export function createRegistrationEndpoints(
 		),
 		registerHacker: post(
 			"/hackers/register",
-			registerHackerSchema.omit({ userId: true }).strict(),
+			registerHackerSchema.omit({ userId: true, group: true }).strict(),
 			async ({ hackkit, actorAuthId }, input) =>
 				hackkit.hackers.registerHacker({
 					...input,

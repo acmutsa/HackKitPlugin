@@ -1,48 +1,31 @@
 import type { EntityManager } from "@mikro-orm/core";
 import { HackKitError } from "../errors";
 import { coreModels } from "../models";
-import { CoreSetting, type SettingValue } from "../settings";
-import type { AuthId, Hacker } from "../types";
-
-type RegistrationPolicyContext = {
-	em: EntityManager;
-	getSettingValue: (key: CoreSetting) => Promise<SettingValue>;
-};
+import { CoreSetting } from "../settings";
+import type { createSettingsApi } from "./settings";
+import type { AuthId, User } from "../types";
 
 export type RegisterNewHackerPolicyResult = {
 	requireApproval: boolean;
 };
 
-function isLimitReached(limit: number, count: number): boolean {
-	return limit > 0 && count >= limit;
-}
-
 export function createCompetitorRegistrationPolicy(
-	context: RegistrationPolicyContext,
+	em: EntityManager,
+	settings: Pick<
+		ReturnType<typeof createSettingsApi>,
+		"getValue" | "getValues"
+	>,
 ) {
-	const { em, getSettingValue } = context;
-
-	async function countHackers(where?: Partial<Hacker>): Promise<number> {
-		return await em.count(coreModels.hacker, where ?? {});
-	}
-
-	async function countApprovedHackers(): Promise<number> {
-		const approvedUsers = await em.find(coreModels.user, {
-			isApproved: true,
-		});
-		const approvedUserIds = new Set(approvedUsers.map((user) => user.id));
-		return (await em.find(coreModels.hacker, {})).filter((hacker) =>
-			approvedUserIds.has(hacker.userId),
-		).length;
-	}
-
-	async function assertCapacityAvailable(): Promise<void> {
-		const hackathonCapacity = await getSettingValue(
-			CoreSetting.HackathonCapacity,
-		);
+	async function assertCapacityAvailable(
+		hackathonCapacity: number,
+	): Promise<void> {
 		if (
-			typeof hackathonCapacity === "number" &&
-			isLimitReached(hackathonCapacity, await countApprovedHackers())
+			hackathonCapacity > 0 &&
+			// mapToPk exposes the key as a string, but the ORM can filter on the related user.
+			(await em.count<{ userId: string | Pick<User, "isApproved"> }>(
+				coreModels.hacker.meta.class,
+				{ userId: { isApproved: true } },
+			)) >= hackathonCapacity
 		) {
 			throw new HackKitError(
 				"INVALID_OPERATION",
@@ -53,9 +36,17 @@ export function createCompetitorRegistrationPolicy(
 
 	return {
 		async assertCanRegisterNewHacker(): Promise<RegisterNewHackerPolicyResult> {
-			const registrationOpen = await getSettingValue(
+			const [
+				registrationOpen,
+				maximumRegistrations,
+				requireApproval,
+				capacity,
+			] = await settings.getValues([
 				CoreSetting.RegistrationOpen,
-			);
+				CoreSetting.MaximumRegistrations,
+				CoreSetting.RequireApproval,
+				CoreSetting.HackathonCapacity,
+			]);
 			if (!registrationOpen) {
 				throw new HackKitError(
 					"INVALID_OPERATION",
@@ -63,12 +54,9 @@ export function createCompetitorRegistrationPolicy(
 				);
 			}
 
-			const maximumRegistrations = await getSettingValue(
-				CoreSetting.MaximumRegistrations,
-			);
 			if (
-				typeof maximumRegistrations === "number" &&
-				isLimitReached(maximumRegistrations, await countHackers())
+				maximumRegistrations > 0 &&
+				(await em.count(coreModels.hacker)) >= maximumRegistrations
 			) {
 				throw new HackKitError(
 					"INVALID_OPERATION",
@@ -76,22 +64,21 @@ export function createCompetitorRegistrationPolicy(
 				);
 			}
 
-			const requireApproval = Boolean(
-				await getSettingValue(CoreSetting.RequireApproval),
-			);
-			if (!requireApproval) {
-				await assertCapacityAvailable();
-			}
+			if (!requireApproval) await assertCapacityAvailable(capacity);
 
 			return { requireApproval };
 		},
 
 		async assertCanApproveUser(authId: AuthId): Promise<void> {
+			const capacity = await settings.getValue(
+				CoreSetting.HackathonCapacity,
+			);
+			if (!capacity) return;
 			const hacker = await em.findOne(coreModels.hacker, {
 				userId: authId,
 			});
 			if (!hacker) return;
-			await assertCapacityAvailable();
+			await assertCapacityAvailable(capacity);
 		},
 	};
 }

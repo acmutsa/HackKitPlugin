@@ -1,7 +1,7 @@
 import { serialize } from "@mikro-orm/core";
 import { withOperationLock } from "./mikro/operation";
 import type { EntityManager } from "@mikro-orm/core";
-import { readUser } from "./mikro/user";
+import { readUser, requireUserEntity } from "./mikro/user";
 import { createAccessControl } from "./access-control";
 import { HackKitError, parseInput } from "./errors";
 import type { HackkitRuntimeContext } from "./hackkit-context";
@@ -32,7 +32,7 @@ import type {
 } from "./types";
 import { createUsersApi } from "./functions/users";
 import { createEventsApi, createEventSchemas } from "./functions/events";
-import { createSettingsApi } from "./functions/settings";
+import { createDefinitionMap, createSettingsApi } from "./functions/settings";
 import { createAdminApi } from "./functions/admin";
 import { createCompetitorRegistrationPolicy } from "./functions/registration-policy";
 import {
@@ -82,6 +82,7 @@ export function createHackkitFactory<
 >(options: Omit<CreateHackkitOptions<TPlugins>, "em" | "actorAuthId">) {
 	const plugins = options.plugins ?? ([] as unknown as TPlugins);
 	const registry = options.registry ?? createPluginRegistry(plugins);
+	const settingDefinitions = createDefinitionMap(registry.settings);
 	const now = options.clock ?? (() => new Date());
 	const id = options.id ?? defaultId;
 	const userDataOptions = resolveUserDataOptions(options.userDataOptions);
@@ -115,13 +116,16 @@ export function createHackkitFactory<
 			getUserOrThrow,
 			getRoleOrThrow,
 		});
-		const settingsApi = createSettingsApi({
-			em,
-			now,
-			logger,
-			settings: registry.settings,
-			requirePermission: accessControl.requirePermission,
-		});
+		const settingsApi = createSettingsApi(
+			{
+				em,
+				now,
+				logger,
+				settings: registry.settings,
+				requirePermission: accessControl.requirePermission,
+			},
+			settingDefinitions,
+		);
 		const pluginApis = setupPluginApis(plugins, {
 			em,
 			actorAuthId,
@@ -150,9 +154,14 @@ export function createHackkitFactory<
 			notifications: notificationsApi,
 		};
 
-		const registrationPolicy =
-			createCompetitorRegistrationPolicy(runtimeContext);
-		const rsvpApi = createRsvpApi(runtimeContext);
+		const registrationPolicy = createCompetitorRegistrationPolicy(
+			em,
+			settingsApi,
+		);
+		const rsvpApi = createRsvpApi({
+			...runtimeContext,
+			getSettingValues: settingsApi.getValues,
+		});
 		const groupsApi = createGroupsApi(runtimeContext);
 
 		async function registerHacker(input: unknown): Promise<Hacker> {
@@ -163,7 +172,10 @@ export function createHackkitFactory<
 					"hackers.register",
 					{ targetAuthId: parsed.userId },
 					async () => {
-						await getUserOrThrow(parsed.userId);
+						const profile = await requireUserEntity(
+							em,
+							parsed.userId,
+						);
 						const userData = await em.findOne(coreModels.userData, {
 							authId: parsed.userId,
 						});
@@ -192,21 +204,24 @@ export function createHackkitFactory<
 						const { requireApproval } =
 							await registrationPolicy.assertCanRegisterNewHacker();
 						const hacker = em.create(coreModels.hacker, value);
-						const profile = await em.findOneOrFail(
-							coreModels.user,
-							{
-								id: parsed.userId,
-							},
-						);
 						if (defaultCompetitorRoleId) {
 							await getRoleOrThrow(defaultCompetitorRoleId);
 							profile.roleId = defaultCompetitorRoleId;
-							profile.isApproved = !requireApproval;
-						} else if (!requireApproval) {
-							profile.isApproved = true;
 						}
+						profile.isApproved = !requireApproval;
 						profile.updatedAt = timestamp;
 						await em.flush();
+						if (
+							profile.isApproved &&
+							!hacker.group &&
+							groups.length
+						) {
+							return (
+								(await groupsApi.assignNextGroup(
+									parsed.userId,
+								)) ?? serialize(hacker)
+							);
+						}
 						return serialize(hacker);
 					},
 				);
@@ -249,29 +264,33 @@ export function createHackkitFactory<
 				},
 
 				async completeUserData(input: unknown): Promise<UserData> {
-					return withOperationLock(em, "user-data", async () => {
-						const parsed = parseInput(
-							completeUserDataSchema,
-							input,
-						);
-						await getUserOrThrow(parsed.authId);
-						const existing = await em.findOne(coreModels.userData, {
-							authId: parsed.authId,
-						});
-						const timestamp = now();
-						const value: UserData = {
-							...parsed,
-							completedAt: existing?.completedAt ?? timestamp,
-							updatedAt: timestamp,
-						};
-						const record = existing
-							? em.assign(existing, value, {
-									ignoreUndefined: true,
-								})
-							: em.create(coreModels.userData, value);
-						await em.flush();
-						return serialize(record);
-					});
+					const parsed = parseInput(completeUserDataSchema, input);
+					return withOperationLock(
+						em,
+						`user-data:${parsed.authId}`,
+						async () => {
+							await getUserOrThrow(parsed.authId);
+							const existing = await em.findOne(
+								coreModels.userData,
+								{
+									authId: parsed.authId,
+								},
+							);
+							const timestamp = now();
+							const value: UserData = {
+								...parsed,
+								completedAt: existing?.completedAt ?? timestamp,
+								updatedAt: timestamp,
+							};
+							const record = existing
+								? em.assign(existing, value, {
+										ignoreUndefined: true,
+									})
+								: em.create(coreModels.userData, value);
+							await em.flush();
+							return serialize(record);
+						},
+					);
 				},
 			},
 

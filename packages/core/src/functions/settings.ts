@@ -48,7 +48,7 @@ export type ResetManyHackathonSettingsInput = {
 	keys: readonly SettingKey[];
 };
 
-function createDefinitionMap(
+export function createDefinitionMap(
 	definitions: readonly HackathonSettingDefinition[],
 ) {
 	return new Map(
@@ -57,7 +57,7 @@ function createDefinitionMap(
 }
 
 function getDefinition(
-	definitions: Map<SettingKey, HackathonSettingDefinition>,
+	definitions: ReadonlyMap<SettingKey, HackathonSettingDefinition>,
 	key: SettingKey,
 ): HackathonSettingDefinition {
 	const definition = definitions.get(key);
@@ -92,9 +92,10 @@ function resolveSetting(
 	} as ResolvedHackathonSetting;
 }
 
-export function createSettingsApi(context: SettingsApiContext) {
-	const definitions = createDefinitionMap(context.settings);
-
+export function createSettingsApi(
+	context: SettingsApiContext,
+	definitions = createDefinitionMap(context.settings),
+) {
 	async function requireManage(actorAuthId: AuthId) {
 		await context.requirePermission(
 			actorAuthId,
@@ -106,77 +107,124 @@ export function createSettingsApi(context: SettingsApiContext) {
 		return context.em.findOne(coreModels.setting, { key });
 	}
 
+	function getValue<TKey extends keyof CoreSettingValueMap>(
+		key: TKey,
+	): Promise<CoreSettingValueMap[TKey]>;
+	function getValue(key: SettingKey): Promise<SettingValue>;
 	async function getValue(key: SettingKey): Promise<SettingValue> {
 		const definition = getDefinition(definitions, key);
 		return resolveSetting(definition, await getRow(key)).value;
 	}
 
-	async function writeSetting(
-		actorAuthId: AuthId,
-		key: SettingKey,
-		value: SettingValue,
-	): Promise<void> {
-		const timestamp = context.now();
-		const existing = await getRow(key);
-		if (existing) {
-			{
-				const updatedRows = await context.em.find(coreModels.setting, {
-					key,
-				});
-				for (const row of updatedRows)
-					context.em.assign(
-						row,
-						{
-							value,
-							updatedAt: timestamp,
-							updatedByAuthId: actorAuthId,
-						},
-						{ ignoreUndefined: true },
-					);
-				await context.em.flush();
-			}
-		} else {
-			{
-				context.em.create(coreModels.setting, {
-					key,
+	async function readRows(keys: readonly SettingKey[]) {
+		const rows = await context.em.find(coreModels.setting, {
+			key: { $in: [...new Set(keys)] },
+		});
+		return new Map(rows.map((row) => [row.key, row]));
+	}
+
+	/** Read related settings together, preserving the caller's order and defaults. */
+	async function getValues<const TKeys extends readonly SettingKey[]>(
+		keys: TKeys,
+	) {
+		const requested = keys.map((key) => getDefinition(definitions, key));
+		const rows = await readRows(keys);
+		return requested.map(
+			(definition) =>
+				resolveSetting(definition, rows.get(definition.key) ?? null)
+					.value,
+		) as {
+			[K in keyof TKeys]: TKeys[K] extends keyof CoreSettingValueMap
+				? CoreSettingValueMap[TKeys[K]]
+				: SettingValue;
+		};
+	}
+
+	async function setMany(
+		input: SetManyHackathonSettingsInput,
+	): Promise<ResolvedHackathonSetting[]> {
+		return withOperationLock(context.em, "settings", async () => {
+			await requireManage(input.actorAuthId);
+			const parsed = input.values.map(({ key, value }) => {
+				const definition = getDefinition(definitions, key);
+				return {
+					definition,
+					value: validateSettingValue(definition, value),
+				};
+			});
+			const rows = await readRows(
+				parsed.map(({ definition }) => definition.key),
+			);
+			const timestamp = context.now();
+			for (const {
+				definition: { key },
+				value,
+			} of parsed) {
+				const existing = rows.get(key);
+				const update = {
 					value,
-					createdAt: timestamp,
-					createdByAuthId: actorAuthId,
 					updatedAt: timestamp,
-					updatedByAuthId: actorAuthId,
-				});
-				await context.em.flush();
+					updatedByAuthId: input.actorAuthId,
+				};
+				if (existing) context.em.assign(existing, update);
+				else
+					rows.set(
+						key,
+						context.em.create(coreModels.setting, {
+							key,
+							createdAt: timestamp,
+							createdByAuthId: input.actorAuthId,
+							...update,
+						}),
+					);
 			}
-		}
-		context.logger.log("info", "hackathon setting changed", {
-			action: "settings.set",
-			actorAuthId,
-			settingKey: key,
-			outcome: "success",
+			await context.em.flush();
+			for (const key of rows.keys()) {
+				context.logger.log("info", "hackathon setting changed", {
+					action: "settings.set",
+					actorAuthId: input.actorAuthId,
+					settingKey: key,
+					outcome: "success",
+				});
+			}
+			return parsed.map(({ definition }) =>
+				resolveSetting(definition, rows.get(definition.key) ?? null),
+			);
 		});
 	}
 
-	async function resetSetting(
-		actorAuthId: AuthId,
-		key: SettingKey,
-	): Promise<void> {
-		await context.em.nativeDelete(coreModels.setting, { key });
-		context.logger.log("info", "hackathon setting reset", {
-			action: "settings.reset",
-			actorAuthId,
-			settingKey: key,
-			outcome: "success",
+	async function resetMany(
+		input: ResetManyHackathonSettingsInput,
+	): Promise<ResolvedHackathonSetting[]> {
+		return withOperationLock(context.em, "settings", async () => {
+			await requireManage(input.actorAuthId);
+			const requested = input.keys.map((key) =>
+				getDefinition(definitions, key),
+			);
+			const keys = [...new Set(input.keys)];
+			if (keys.length)
+				await context.em.nativeDelete(coreModels.setting, {
+					key: { $in: keys },
+				});
+			for (const key of keys) {
+				context.logger.log("info", "hackathon setting reset", {
+					action: "settings.reset",
+					actorAuthId: input.actorAuthId,
+					settingKey: key,
+					outcome: "success",
+				});
+			}
+			return requested.map((definition) =>
+				resolveSetting(definition, null),
+			);
 		});
 	}
 
 	return {
-		getValue: getValue as {
-			<TKey extends keyof CoreSettingValueMap>(
-				key: TKey,
-			): Promise<CoreSettingValueMap[TKey]>;
-			(key: SettingKey): Promise<SettingValue>;
-		},
-
+		getValue,
+		getValues,
+		setMany,
+		resetMany,
 		async get(input: {
 			actorAuthId: AuthId;
 			key: SettingKey;
@@ -204,66 +252,21 @@ export function createSettingsApi(context: SettingsApiContext) {
 		async set(
 			input: SetHackathonSettingInput,
 		): Promise<ResolvedHackathonSetting> {
-			const [setting] = await this.setMany({
+			const [setting] = await setMany({
 				actorAuthId: input.actorAuthId,
 				values: [{ key: input.key, value: input.value }],
 			});
 			return setting;
 		},
 
-		async setMany(
-			input: SetManyHackathonSettingsInput,
-		): Promise<ResolvedHackathonSetting[]> {
-			return withOperationLock(context.em, "settings", async () => {
-				await requireManage(input.actorAuthId);
-				const parsed = input.values.map(({ key, value }) => {
-					const definition = getDefinition(definitions, key);
-					return {
-						key,
-						definition,
-						value: validateSettingValue(definition, value),
-					};
-				});
-				for (const update of parsed) {
-					await writeSetting(
-						input.actorAuthId,
-						update.key,
-						update.value,
-					);
-				}
-				return Promise.all(
-					parsed.map(async ({ key, definition }) =>
-						resolveSetting(definition, await getRow(key)),
-					),
-				);
-			});
-		},
-
 		async reset(
 			input: ResetHackathonSettingInput,
 		): Promise<ResolvedHackathonSetting> {
-			const [setting] = await this.resetMany({
+			const [setting] = await resetMany({
 				actorAuthId: input.actorAuthId,
 				keys: [input.key],
 			});
 			return setting;
-		},
-
-		async resetMany(
-			input: ResetManyHackathonSettingsInput,
-		): Promise<ResolvedHackathonSetting[]> {
-			return withOperationLock(context.em, "settings", async () => {
-				await requireManage(input.actorAuthId);
-				const definitionsToReset = input.keys.map((key) =>
-					getDefinition(definitions, key),
-				);
-				for (const definition of definitionsToReset) {
-					await resetSetting(input.actorAuthId, definition.key);
-				}
-				return definitionsToReset.map((definition) =>
-					resolveSetting(definition, null),
-				);
-			});
 		},
 	};
 }

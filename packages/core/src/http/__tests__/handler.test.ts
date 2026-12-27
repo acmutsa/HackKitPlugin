@@ -237,6 +237,15 @@ it("publishes the UI operations with authenticated actors, isolated scopes, and 
 		isEmailable: true,
 	});
 	expect(completed.status).toBe(200);
+	const selfAssignment = await send("/hackers/register", {
+		group: "organizers",
+		university: "Test U",
+		major: "CS",
+		levelOfStudy: "undergraduate",
+		hackathonsAttended: 0,
+		softwareExperience: "beginner",
+	});
+	expect(selfAssignment.status).toBe(400);
 	const empty = await send("/probe/empty");
 	expect(await empty.json()).toBeNull();
 	expect(empty.headers.get("cache-control")).toBe("no-store");
