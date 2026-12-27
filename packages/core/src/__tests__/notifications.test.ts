@@ -37,6 +37,56 @@ describe("notifications", () => {
 		).rejects.toThrow();
 	});
 
+	it("returns one stored intent when independent workers enqueue the same key", async () => {
+		const { runtime } = await createTestHackkit();
+		const queue = (value: string) =>
+			runtime.createScope().hackkit.notifications.queueIntent({
+				kind: "sample.custom",
+				idempotencyKey: "sample:signup",
+				payload: { value },
+			});
+		const [first, second] = await Promise.all([queue("one"), queue("two")]);
+		expect(first).toEqual(second);
+		const { notifications } = runtime.createScope().hackkit;
+		expect(await notifications.listIntents()).toEqual([first]);
+	});
+
+	it("closes a failed delivery without storing raw provider errors or leaving the intent processing", async () => {
+		const { notifications } = await createTestHackkit();
+		const intent = await notifications.queueIntent({
+			kind: "test.delivery",
+			idempotencyKey: "test:failure",
+		});
+		const result = await notifications.deliverPending({
+			channels: [
+				{
+					id: "failed",
+					async deliver() {
+						throw new Error("Private provider details");
+					},
+				},
+				{
+					id: "malformed",
+					async deliver() {
+						return { status: "delivered", externalId: "" };
+					},
+				},
+			],
+		});
+		expect(result.attempts).toMatchObject([
+			{ status: "failed", error: "Notification channel failed." },
+			{
+				status: "failed",
+				error: "Invalid notification channel response.",
+			},
+		]);
+		const retry = await notifications.queueIntent({
+			kind: "test.delivery",
+			idempotencyKey: "test:failure",
+		});
+		expect(retry).toMatchObject({ id: intent.id, status: "failed" });
+	});
+
 	it("records one delivery attempt per channel and updates intent status", async () => {
 		const hackkit = await createTestHackkit();
 		await createTestUser(hackkit, {

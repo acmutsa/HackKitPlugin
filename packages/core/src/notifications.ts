@@ -107,6 +107,11 @@ const recordDeliveryAttemptSchema = z.object({
 	metadata: z.record(z.string(), z.unknown()).default({}),
 });
 
+const deliveryOptionsSchema = z.object({
+	intentId: z.string().min(1).optional(),
+	limit: z.number().int().positive().default(25),
+});
+
 export type NotificationDeliveryResult = {
 	status: NotificationDeliveryAttemptStatus;
 	provider?: string;
@@ -148,7 +153,7 @@ function optionalWhere<T extends Record<string, unknown>>(
 
 function parsePayload(kind: string, payload: Record<string, unknown>) {
 	const schema = coreNotificationPayloadSchemas[kind as CoreNotificationKind];
-	return schema ? schema.parse(payload) : payload;
+	return schema ? parseInput(schema, payload) : payload;
 }
 
 function summarizeIntentStatus(
@@ -161,6 +166,30 @@ function summarizeIntentStatus(
 		return "failed";
 	}
 	return "skipped";
+}
+
+async function deliverChannel(
+	channel: NotificationChannel,
+	intent: NotificationIntent,
+): Promise<z.output<typeof recordDeliveryAttemptSchema>> {
+	const identity = { intentId: intent.id, channel: channel.id };
+	const failure = { ...identity, status: "failed" as const, metadata: {} };
+	try {
+		const response = await channel.deliver(intent);
+		const parsed = recordDeliveryAttemptSchema.safeParse({
+			...response,
+			...identity,
+		});
+		return (
+			parsed.data ?? {
+				...failure,
+				error: "Invalid notification channel response.",
+			}
+		);
+	} catch {
+		// Provider exceptions can contain credentials or message bodies.
+		return { ...failure, error: "Notification channel failed." };
+	}
 }
 
 export function createNotificationsApi(context: NotificationsApiContext) {
@@ -181,11 +210,9 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 		return serialize(intent);
 	}
 
-	async function recordDeliveryAttempt(
-		input: unknown,
+	async function saveAttempt(
+		parsed: z.output<typeof recordDeliveryAttemptSchema>,
 	): Promise<NotificationDeliveryAttempt> {
-		const parsed = parseInput(recordDeliveryAttemptSchema, input);
-		await getIntentOrThrow(parsed.intentId);
 		const created = em.create(coreModels.notificationDeliveryAttempt, {
 			...parsed,
 			attemptedAt: now(),
@@ -200,25 +227,27 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 		): Promise<NotificationIntent> {
 			const parsed = parseInput(queueNotificationIntentSchema, input);
 			const payload = parsePayload(parsed.kind, parsed.payload);
-			if (parsed.idempotencyKey) {
-				const existing = await em.findOne(
-					coreModels.notificationIntent,
-					{
-						idempotencyKey: parsed.idempotencyKey,
-					},
-				);
-				if (existing) return serialize(existing);
-			}
 			const timestamp = now();
-			const created = em.create(coreModels.notificationIntent, {
-				kind: parsed.kind,
-				recipientAuthId: parsed.recipientAuthId,
+			const values = {
+				...parsed,
 				payload,
-				idempotencyKey: parsed.idempotencyKey,
-				status: "pending",
+				status: "pending" as const,
 				createdAt: timestamp,
 				updatedAt: timestamp,
-			});
+			};
+			if (parsed.idempotencyKey) {
+				// A duplicate must preserve the first payload and its delivery state.
+				const intent = await em.upsert(
+					coreModels.notificationIntent,
+					values,
+					{
+						onConflictFields: ["idempotencyKey"],
+						onConflictAction: "ignore",
+					},
+				);
+				return serialize(intent);
+			}
+			const created = em.create(coreModels.notificationIntent, values);
 			await em.flush();
 			return serialize(created);
 		},
@@ -257,7 +286,11 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 			);
 		},
 
-		recordDeliveryAttempt,
+		async recordDeliveryAttempt(input: unknown) {
+			const parsed = parseInput(recordDeliveryAttemptSchema, input);
+			await getIntentOrThrow(parsed.intentId);
+			return saveAttempt(parsed);
+		},
 
 		async deliverPending(
 			input: DeliverPendingNotificationsInput,
@@ -265,17 +298,26 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 			if (input.channels.length === 0) {
 				return { intentsProcessed: 0, attempts: [] };
 			}
+			const { intentId, limit } = parseInput(
+				deliveryOptionsSchema,
+				input,
+			);
+			const names = new Set(input.channels.map((channel) => channel.id));
+			if (names.has("") || names.size !== input.channels.length) {
+				throw new HackKitError(
+					"VALIDATION_ERROR",
+					"Notification channels need distinct, non-empty IDs.",
+				);
+			}
 			const intents = await em.find(
 				coreModels.notificationIntent,
 				{
 					status: "pending",
-					...(input.intentId === undefined
-						? {}
-						: { id: input.intentId }),
+					...(intentId ? { id: intentId } : {}),
 				},
 				{
 					orderBy: { createdAt: "asc", id: "asc" },
-					limit: input.limit ?? 25,
+					limit,
 				},
 			);
 			const attempts: NotificationDeliveryAttempt[] = [];
@@ -294,23 +336,11 @@ export function createNotificationsApi(context: NotificationsApiContext) {
 				const intentAttempts: NotificationDeliveryAttempt[] = [];
 
 				for (const channel of input.channels) {
-					let result: NotificationDeliveryResult;
-					try {
-						result = await channel.deliver(serialize(intent));
-					} catch (error) {
-						result = {
-							status: "failed",
-							error:
-								error instanceof Error && error.message
-									? error.message
-									: "Notification channel failed.",
-						};
-					}
-					const attempt = await recordDeliveryAttempt({
-						intentId: intent.id,
-						channel: channel.id,
-						...result,
-					});
+					const result = await deliverChannel(
+						channel,
+						serialize(intent),
+					);
+					const attempt = await saveAttempt(result);
 					intentAttempts.push(attempt);
 					attempts.push(attempt);
 				}

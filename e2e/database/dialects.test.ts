@@ -276,6 +276,21 @@ for (const target of targets) {
 							role: { id: "core.owner" },
 						});
 						const participant = core.createScope(hacker.userId);
+						const queueWelcome = (source: string) =>
+							core
+								.createScope()
+								.hackkit.notifications.queueIntent({
+									kind: "example.welcome",
+									recipientAuthId: hacker.userId,
+									idempotencyKey: `welcome:${hacker.userId}`,
+									payload: { source },
+								});
+						const [welcome, duplicate] = await Promise.all([
+							queueWelcome("registration"),
+							queueWelcome("retry"),
+						]);
+						expect(duplicate).toEqual(welcome);
+						expect(welcome.recipientAuthId).toBe(hacker.userId);
 						const profile = await participant.hackkit.users.getUser(
 							hacker.userId,
 						);
