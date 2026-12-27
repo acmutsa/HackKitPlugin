@@ -31,6 +31,7 @@
     "deploy:docs": "pnpm --filter @hackkit/docs run deploy",
     "changeset": "changeset",
     "test:distribution": "pnpm build:packages && node tooling/test-distribution.mjs",
+    "bench:core": "turbo run build --filter=@hackkit/core && node packages/core/benchmark.mjs",
     "build:packages": "turbo run build --filter=./packages/*",
     "check": "pnpm format-check && pnpm lint && turbo run typecheck test --filter=./packages/*"
   },
