@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup:local": "hackkit setup-local",
+    "setup:owner": "hackkit setup-owner",
     "plugin:sync": "hackkit plugin sync",
     "db:generate": "node scripts/db.mjs generate",
     "db:migrate": "node scripts/db.mjs migrate",

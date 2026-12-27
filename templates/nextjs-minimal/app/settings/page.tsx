@@ -14,6 +14,12 @@ export default async function SettingsPage() {
 				<p className="text-muted-foreground">
 					Manage your account profile and public HackKit profile.
 				</p>
+				<p className="text-sm text-muted-foreground">
+					User ID{" "}
+					<code className="select-all break-all text-foreground">
+						{currentUser.id}
+					</code>
+				</p>
 			</div>
 
 			<ProfileSettingsClient currentUser={currentUser} />

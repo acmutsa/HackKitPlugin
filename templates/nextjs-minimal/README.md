@@ -1,29 +1,42 @@
 # HackKit minimal Next.js template
 
-A runnable workspace example for hackathon registration and basic administration. It uses Core, Better Auth, HackKit UI, SQLite, and local file storage. It registers no plugins and needs no cloud-provider credentials.
+A Next.js starter for hackathon registration and basic administration. It uses Core, Better Auth, HackKit UI, SQLite, and local file storage. It registers no plugins and needs no cloud-provider credentials.
 
-## Setup
+## Local setup
 
-Use Node.js 22.17 or newer and the repository-pinned pnpm 12.15.0. From the repository root:
+Use Node.js 22.17 or newer and pnpm 12.15.0. Run commands from the application directory.
 
-1. Run `corepack pnpm install`.
-2. Build dependencies with `corepack pnpm exec turbo run build --filter=@hackkit/template-nextjs-minimal^...`.
-3. Run `corepack pnpm --filter @hackkit/template-nextjs-minimal sync`.
-4. Configure this template using `.env.example` and `hackkit.config.ts`. Use an empty SQLite development database.
-5. Run `corepack pnpm --filter @hackkit/template-nextjs-minimal db:generate --name initial`.
-6. Review the generated migration and snapshot, then run `corepack pnpm --filter @hackkit/template-nextjs-minimal db:migrate`.
-7. Run `corepack pnpm --filter @hackkit/template-nextjs-minimal db:seed`.
-8. Commit the migration and snapshot in your application repository. Run `corepack pnpm dev:minimal` and open `http://localhost:3000`.
+If you chose local setup in `hackkit init` or used `--setup-local`, skip to step 3.
 
-The local `.env` starts empty and is ignored by Git. On a fresh checkout, copy [`.env.example`](.env.example) to `.env` to configure this template. The example lists production requirements and comments out optional integrations. An empty `.env` uses local development defaults. Never commit populated environment files.
+1. In a freshly extracted preview or a project created with `--no-install`, run `pnpm install`.
+2. Run `pnpm setup:local`. It creates a private `.env` with a random auth secret or fills in an unchanged copy of `.env.example`. It preserves existing secrets, syncs plugins, generates and applies the initial SQLite migration, seeds roles, and runs `pnpm db:check`. It refuses an existing database or migration history.
+3. Review and commit the migration, snapshot, and lockfiles. Keep `.env` private.
+4. Run `pnpm dev` and open [localhost:3000](http://localhost:3000).
+
+Use the manual steps for a project with committed migrations, a custom database, or a different plugin configuration.
+
+## Manual setup
+
+1. Run `pnpm install` if you skipped installation. Keep the generated `.env` private. On a fresh clone, copy [`.env.example`](.env.example) to `.env` and generate a unique auth secret.
+2. Configure [hackkit.config.ts](hackkit.config.ts) and `.env`. Run `pnpm plugin:sync` after plugin changes.
+3. For a new project with an empty database, run `pnpm db:generate --name initial`. Review the migration and snapshot. If the application already has a migration history, use it and skip generation.
+4. Run `pnpm db:migrate`, `pnpm db:seed`, and `pnpm db:check`. Commit the migration, snapshot, and lockfiles.
+5. Run `pnpm dev` and open [localhost:3000](http://localhost:3000).
 
 Configuration belongs to this folder. Optional local overrides go in `.env.local`. Defaults use `.data/web.db` and `.data/uploads` relative to this template. Starting the app never migrates or seeds its database. Start either template individually; both development servers use port 3000.
 
-Sign up and complete HackTag, user data, and hacker registration. Organizers can then manage users, roles, approvals, settings, and CSV exports. Owner bootstrap is explicit: assign `core.owner` to the intended user's `core_user.role_id`, selected by the canonical Better Auth `user.id`. No account becomes an owner automatically.
+## Set up the first owner
+
+1. Sign up and complete registration with the intended organizer account.
+2. Open [Settings](http://localhost:3000/settings) and copy the User ID.
+3. In a second terminal in the application directory, run `pnpm setup:owner <user-id>` with that exact ID. Check that your terminal points to the same database as the app.
+4. Open [Admin](http://localhost:3000/admin) to manage users and roles.
+
+The command grants `core.owner` only when no owner exists. Repeating it for the same account is safe. The first signup has no special privileges. There is no public owner setup endpoint.
 
 ## Database commands
 
-Run `corepack pnpm --filter @hackkit/template-nextjs-minimal db:<command>` from the repository root. Commands are `generate`, `migrate`, `seed`, `status`, `check`, `rollback`, and `reset`. Arguments are forwarded, for example `db:generate --name add_field` or `db:rollback --to MigrationName`.
+Run `pnpm db:<command>` in the application directory. Commands are `generate`, `migrate`, `seed`, `status`, `check`, `rollback`, and `reset`. Arguments are forwarded, for example `db:generate --name add_field` or `db:rollback --to MigrationName`.
 
 The template ships without migration history or snapshots. Generate a baseline once during new-project setup, after choosing your configuration. Commit the reviewed SQLite migration and snapshot under `db/migrations/sqlite` in your application repository. Later clones apply this history without generating another baseline. Future entity changes produce additional migrations. Existing databases must retain the history that created them.
 
@@ -33,10 +46,4 @@ The template ships without migration history or snapshots. Generate a baseline o
 
 Set `NEXT_PUBLIC_APP_URL` or `BETTER_AUTH_URL` and a `BETTER_AUTH_SECRET` with at least 32 characters. `DATABASE_URL` must be a local SQLite path, such as `file:/persistent/hackkit/web.db`. Set `HACKKIT_LOCAL_BLOB_BASE_DIR=/persistent/hackkit/uploads` for uploads. Both locations must persist across application restarts. This template requires a Node server with persistent disk storage.
 
-After building dependencies, run this template's `typecheck` and `build`, apply reviewed migrations and seed explicitly, then run its `start` command. Cloud services and plugins are configured only in the [full template](../nextjs-full/README.md).
-
-## Validation and distribution
-
-Repository integration tests live in [E2E](../../e2e/README.md) and execute this template's real configuration, commands, and production build against temporary storage. `corepack pnpm test:e2e` validates both templates.
-
-This is a workspace example. Keep it inside a clone of the repository while dependencies use `workspace:*`. Standalone distribution and CLI initialization are a [later milestone](../../docs/plans/template-distribution.md).
+Run `pnpm typecheck` and `pnpm build`, apply reviewed migrations and seed explicitly, then run its `start` command. Cloud services and plugins are configured only in the full template.

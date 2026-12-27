@@ -5,7 +5,7 @@ description: "Bootstrap an owner explicitly, then manage access through the cons
 
 Creating an account does not grant organizer access. `db:seed` creates roles but never automatically assigns an owner.
 
-For a real installation, create the intended account, verify its canonical Core user ID, and use a controlled administrative database operation to assign the seeded `core.owner` role to that ID. Keep this operation outside public application routes. The template README describes this bootstrap boundary.
+Complete registration with the intended organizer account. Copy the User ID from `/settings`. In the application directory, verify the target database and run `pnpm setup:owner <user-id>` with that ID. The CLI assigns the seeded `core.owner` role to one registered account. After that, it refuses to promote anyone else. No public route can claim ownership.
 
 Once bootstrapped, an owner can open `/admin`, inspect users, manage roles and settings, and export participant data. Full also provides event administration, check-in, and scanner pages.
 

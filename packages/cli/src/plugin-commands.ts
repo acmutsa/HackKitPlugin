@@ -94,7 +94,10 @@ export async function runPluginAdd(
 	const dependencies =
 		(packageJson.dependencies as Record<string, string> | undefined) ?? {};
 	if (!dependencies[manifest.packageName]) {
-		dependencies[manifest.packageName] = "workspace:*";
+		const version = dependencies["@hackkit/core"];
+		if (!version)
+			throw new Error("Add @hackkit/core before installing plugins.");
+		dependencies[manifest.packageName] = version;
 		packageJson.dependencies = dependencies;
 		writeJson(packageJsonPath, packageJson);
 		execSync("pnpm install", {

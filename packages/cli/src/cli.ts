@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { initCommand } from "./init";
 import { loadConfig } from "./cli-config";
 
 const program = new Command()
@@ -10,6 +11,28 @@ const program = new Command()
 		"path to HackKit config",
 		"hackkit.config.ts",
 	);
+
+program.addCommand(initCommand);
+
+program
+	.command("setup-local")
+	.description("Prepare a fresh template for local SQLite development")
+	.action(async () => {
+		const { setupLocal } = await import("./setup-local");
+		await setupLocal();
+	});
+
+program
+	.command("setup-owner")
+	.description("Grant the first owner role to a registered account")
+	.argument("<user-id>", "exact User ID from the account’s /settings page")
+	.action(async (userId: string) => {
+		const config = await loadConfig(
+			program.opts<{ config: string }>().config,
+		);
+		const { setupOwner } = await import("./setup-owner");
+		console.log(await setupOwner(config, userId));
+	});
 
 const db = program
 	.command("db")
@@ -102,6 +125,6 @@ plugins
 	});
 
 program.parseAsync(process.argv).catch((error) => {
-	console.error(error);
+	console.error(error instanceof Error ? error.message : error);
 	process.exitCode = 1;
 });

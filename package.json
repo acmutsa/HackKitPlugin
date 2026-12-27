@@ -30,9 +30,12 @@
     "build:demo": "turbo run build --filter=@hackkit/demo",
     "build:docs": "pnpm --filter @hackkit/docs build",
     "deploy:demo": "pnpm --filter @hackkit/demo run deploy",
-    "deploy:docs": "pnpm --filter @hackkit/docs run deploy"
+    "deploy:docs": "pnpm --filter @hackkit/docs run deploy",
+    "changeset": "changeset",
+    "test:distribution": "turbo run build --filter=./packages/* && node tooling/test-distribution.mjs"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@turbo/gen": "^2.0.9",
     "@types/node": "20.14.11",
     "dotenv-cli": "^7.4.2",

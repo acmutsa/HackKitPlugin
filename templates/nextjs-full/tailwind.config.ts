@@ -6,9 +6,9 @@ const config = {
 		"./app/**/*.{ts,tsx}",
 		"./components/**/*.{ts,tsx}",
 		"./lib/**/*.{ts,tsx}",
-		"../../packages/ui/src/**/*.{ts,tsx}",
-		"../../packages/plugin-*/src/**/*.{ts,tsx}",
-		"../../packages/plugin-*/app/**/*.{ts,tsx}",
+		"./node_modules/@hackkit/ui/dist/**/*.js",
+		"./node_modules/@hackkit/plugin-*/src/**/*.{ts,tsx}",
+		"./node_modules/@hackkit/plugin-*/app/**/*.{ts,tsx}",
 	],
 	theme: {
 		extend: {

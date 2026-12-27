@@ -3,7 +3,6 @@ const nextConfig = {
 	experimental: {
 		// SQL drivers load native modules and must execute through Node.
 		serverComponentsExternalPackages: [
-			"@hackkit/core",
 			"@mikro-orm/core",
 			"@mikro-orm/sql",
 			"@mikro-orm/sqlite",
@@ -14,7 +13,9 @@ const nextConfig = {
 			"@a77ay/better-auth-mikro-orm",
 		],
 	},
+	// Core also exports synchronous React client helpers used during SSR.
 	transpilePackages: [
+		"@hackkit/core",
 		"@hackkit/ui",
 		"@hackkit/next",
 		"@hackkit/plugin-teams",

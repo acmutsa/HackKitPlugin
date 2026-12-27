@@ -3,6 +3,7 @@ name: Templates and E2E
 on:
     pull_request:
         paths:
+            - ".changeset/**"
             - "templates/**"
             - "e2e/**"
             - "packages/**"
@@ -27,6 +28,18 @@ jobs:
             - run: pnpm install --frozen-lockfile
             - run: pnpm test
             - run: pnpm exec turbo run typecheck --filter='./packages/*'
+
+    distribution:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm test:distribution
 
     e2e:
         runs-on: ubuntu-latest

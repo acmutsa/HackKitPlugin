@@ -11,7 +11,7 @@ description: "Choose a starting point without changing the shared libraries."
 | Local SQLite and file storage             | Yes     | Development |
 | Teams and invitations                     | No      | Yes         |
 | Discord and email adapters                | No      | Yes         |
-| Schedule, RSVP, passes, scanners          | No      | Yes         |
+| Managed events, RSVP, passes, scanners    | No      | Yes         |
 | Production S3 adapter                     | No      | Yes         |
 
 The examples live at `templates/nextjs-minimal` and `templates/nextjs-full`. Each provides pages, configuration, and database scripts. A new application generates its own initial migration and snapshot after selecting a database and plugins, then commits and maintains that history. Templates ship without pre-generated migrations. Neither imports the other or E2E support.
@@ -20,4 +20,4 @@ Minimal registers no plugins. It seeds participant and owner roles with Core per
 
 Reuse `@hackkit/ui` components when adapting a template. Keep event-specific copy and navigation in the application. Plugins contribute their declared schemas and HTTP contracts through the registry.
 
-Both examples remain part of this workspace. Copying a folder outside the monorepo is not yet a supported installation flow.
+For standalone projects, `hackkit init` uses the same templates and pins each HackKit dependency to the CLI version. Choose `--template full` to include the extra integrations. The default is minimal. Until the first npm release, run `pnpm test:distribution` from the repository to test both projects with locally packed packages.

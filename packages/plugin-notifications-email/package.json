@@ -13,11 +13,10 @@
     }
   },
   "files": [
-    "dist",
-    "src"
+    "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -32,5 +31,15 @@
     "tsup": "^8.5.1"
   },
   "license": "MIT",
-  "private": true
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acmutsa/HackKitPlugin.git",
+    "directory": "packages/plugin-notifications-email"
+  },
+  "engines": {
+    "node": ">=22.17.0"
+  }
 }

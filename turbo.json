@@ -119,6 +119,20 @@
         "!dist/**/.env*"
       ],
       "cache": false
+    },
+    "@hackkit/cli#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/templates/nextjs-*/{app,lib,scripts}/**",
+        "$TURBO_ROOT$/templates/nextjs-*/{*.ts,*.mjs,*.cjs,*.json,*.md,.env.example,hackkit.lock}"
+      ]
     }
   }
 }
