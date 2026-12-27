@@ -36,14 +36,10 @@ import { promisify } from "node:util";
 
 const runProcess = promisify(execFile);
 
-/** Runs on the caller's disposable database after generating and applying its baseline. */
-export async function verifyMigrationUpgrade(
-	input: HackkitConfig,
-	directory: string,
-) {
+export function createDatabaseRunner(directory: string) {
 	// HTTP libSQL's native client can block after repeated ORM destruction in
 	// one process. Exercise real CLI lifetimes: one command per Node process.
-	async function run(config: HackkitConfig, request: DatabaseCommand) {
+	return async function run(config: HackkitConfig, request: DatabaseCommand) {
 		if (
 			config.database.driver !== LibSqlDriver ||
 			!/^(?:https?|libsql):\/\//.test(config.database.dbName ?? "")
@@ -54,7 +50,7 @@ export async function verifyMigrationUpgrade(
 		const noteName = Object.entries(exports).find(([, entity]) =>
 			config.entities?.includes(entity),
 		)?.[0];
-		if (!noteName)
+		if (!noteName && config.entities?.length)
 			throw new Error("Upgrade fixture requires a known note entity.");
 		const plugin = config.plugins?.find(
 			(item) => item.id === "upgradeProbe",
@@ -90,15 +86,15 @@ export async function verifyMigrationUpgrade(
 			`
 import appConfig from ${JSON.stringify(join(templates.full.directory, "hackkit.config.ts"))};
 import { LibSqlDriver } from '@mikro-orm/libsql';
-import { ${noteName}, probePlugin, PriorityPluginEntry } from ${JSON.stringify(schemaPath)};
+import { ${noteName ? noteName + ", " : ""}probePlugin, PriorityPluginEntry } from ${JSON.stringify(schemaPath)};
 export default {
  ...appConfig,
- entities: [${noteName}],
+ entities: [${noteName ?? ""}],
  plugins: [...appConfig.plugins, ${plugin ? `{ ...probePlugin, enabled: ${plugin.enabled !== false}, entities: [${priority ? "PriorityPluginEntry" : "...probePlugin.entities"}] }` : ""}],
  database: {
   driver: LibSqlDriver,
-  dbName: ${JSON.stringify(config.database.dbName)},
-  password: ${JSON.stringify(config.database.password)},
+  dbName: process.env.HACKKIT_TEST_LIBSQL_URL,
+  password: process.env.HACKKIT_TEST_LIBSQL_TOKEN,
   migrations: { path: ${JSON.stringify(config.database.migrations?.path)}, snapshot: true, snapshotName: '.snapshot', snapshotOnMigrate: false, silent: true,
    ${fileName ? `fileName: () => ${JSON.stringify(fileName)},` : ""}
   },
@@ -130,6 +126,15 @@ export default {
 			await runProcess(process.execPath, args, {
 				cwd: templates.full.directory,
 				timeout: 15000,
+				killSignal: "SIGKILL",
+				env: {
+					...process.env,
+					HACKKIT_TEST_LIBSQL_URL: config.database.dbName,
+					HACKKIT_TEST_LIBSQL_TOKEN:
+						typeof config.database.password === "function"
+							? await config.database.password()
+							: config.database.password,
+				},
 			});
 		} catch (error) {
 			if (
@@ -148,7 +153,15 @@ export default {
 		return JSON.parse(await readFile(resultPath, "utf8")) as Awaited<
 			ReturnType<typeof runDatabaseCommand>
 		>;
-	}
+	};
+}
+
+/** Runs on the caller's disposable database after generating and applying its baseline. */
+export async function verifyMigrationUpgrade(
+	input: HackkitConfig,
+	directory: string,
+) {
+	const run = createDatabaseRunner(directory);
 	const historyPath = join(directory, "upgrade-history");
 	await cp(input.database.migrations!.path!, historyPath, {
 		recursive: true,

@@ -7,7 +7,6 @@ import { SqliteDriver } from "@mikro-orm/sqlite";
 import { LibSqlDriver } from "@mikro-orm/libsql";
 import { MySqlDriver } from "@mikro-orm/mysql";
 import { PostgreSqlDriver } from "@mikro-orm/postgresql";
-import { runDatabaseCommand } from "../../templates/nextjs-full/scripts/database";
 import {
 	HackKitUser,
 	AuthSession,
@@ -21,7 +20,10 @@ import {
 import { teamsModels } from "@hackkit/plugin-teams";
 import { discordModels } from "@hackkit/plugin-discord";
 import appConfig from "../../templates/nextjs-full/hackkit.config";
-import { verifyMigrationUpgrade } from "./migration-workflow";
+import {
+	createDatabaseRunner,
+	verifyMigrationUpgrade,
+} from "./migration-workflow";
 import { verifyProfileConcurrency } from "./profile-concurrency";
 
 const externalTargets = [
@@ -102,6 +104,7 @@ for (const target of targets) {
 					logger: { disabled: true },
 				};
 				try {
+					const runDatabaseCommand = createDatabaseRunner(directory);
 					await runDatabaseCommand(config, {
 						command: "generate",
 						name: "initial",
