@@ -3,9 +3,13 @@ import {
 	createTestUser,
 	type TestHackkit,
 } from "@hackkit/core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { discordPlugin, type DiscordRoleSyncInput } from "../index";
+import {
+	createDiscordHttpRoleSyncProvider,
+	discordPlugin,
+	type DiscordRoleSyncInput,
+} from "../index";
 
 async function createDiscordHackkit() {
 	const syncInputs: DiscordRoleSyncInput[] = [];
@@ -63,6 +67,33 @@ async function seedApprovedHacker(
 }
 
 describe("discord plugin", () => {
+	it("distinguishes a failed bot reply from a successful empty response", async () => {
+		const provider = createDiscordHttpRoleSyncProvider({
+			baseUrl: "https://bot.example.org",
+			internalAuthKey: "test",
+		});
+		const roles = {
+			authId: "hacker-auth",
+			discordUserId: "discord-1",
+			guildId: "guild-1",
+			roleIds: ["participant-role"],
+			roleNames: [],
+		};
+		const fetch = vi
+			.fn()
+			.mockResolvedValueOnce(new Response("<html>Sign in</html>"))
+			.mockResolvedValueOnce(Response.json({ success: false }))
+			.mockResolvedValueOnce(new Response(null, { status: 204 }));
+		vi.stubGlobal("fetch", fetch);
+		try {
+			await expect(provider.syncRoles(roles)).rejects.toThrow();
+			await expect(provider.syncRoles(roles)).rejects.toThrow();
+			await expect(provider.syncRoles(roles)).resolves.toBeUndefined();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("links a pending verification and syncs participant and group roles", async () => {
 		const { hackkit, discord, syncInputs } = await createDiscordHackkit();
 		await seedApprovedHacker(hackkit);

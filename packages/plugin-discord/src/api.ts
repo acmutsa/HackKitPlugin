@@ -189,14 +189,11 @@ export function createDiscordApi(
 				roleNames: plan.roleNames,
 				nickname: plan.nickname,
 			});
-		} catch (error) {
+		} catch {
 			return recordRoleSyncAttempt({
 				plan,
 				status: "failed",
-				error:
-					error instanceof Error
-						? error.message
-						: "Role sync failed.",
+				error: "Role sync failed.",
 			});
 		}
 

@@ -6,21 +6,19 @@ export type DiscordHttpRoleSyncProviderOptions = {
 	endpoint?: string;
 };
 
-function trimTrailingSlash(value: string): string {
-	return value.endsWith("/") ? value.slice(0, -1) : value;
-}
-
 export function createDiscordHttpRoleSyncProvider(
 	options: DiscordHttpRoleSyncProviderOptions,
 ): DiscordRoleSyncProvider {
+	const url = new URL(
+		options.endpoint ?? "/api/discord/sync",
+		options.baseUrl.replace(/\/$/, ""),
+	);
 	return {
 		async syncRoles(input) {
-			const url = new URL(
-				options.endpoint ?? "/api/discord/sync",
-				trimTrailingSlash(options.baseUrl),
-			);
 			const response = await fetch(url, {
 				method: "POST",
+				redirect: "error",
+				signal: AbortSignal.timeout(15_000),
 				headers: {
 					"Content-Type": "application/json",
 					Authorization: `Bearer ${options.internalAuthKey}`,
@@ -32,16 +30,20 @@ export function createDiscordHttpRoleSyncProvider(
 					`Discord role sync failed with ${response.status}.`,
 				);
 			}
-			const body = await response.json().catch(() => undefined);
+			if (response.status === 204) return;
+			const text = await response.text();
+			if (!text) return;
+			const body: unknown = JSON.parse(text);
 			if (
-				body &&
-				typeof body === "object" &&
-				"success" in body &&
-				!body.success
+				!body ||
+				typeof body !== "object" ||
+				("success" in body && body.success !== true)
 			) {
 				throw new Error("Discord role sync provider returned failure.");
 			}
-			return body && typeof body === "object" && "externalId" in body
+			return "externalId" in body &&
+				(typeof body.externalId === "string" ||
+					typeof body.externalId === "number")
 				? { externalId: String(body.externalId) }
 				: undefined;
 		},

@@ -31,6 +31,8 @@ Participants can create teams, invite another registered participant by HackTag,
 
 The Discord plugin supports verification and role synchronization. The full production example requires its bot configuration. A local or demo application can omit the provider, but must describe that limitation in its UI.
 
+Configure the HTTP provider with the bot's final endpoint. It sends a POST with a bearer token and a 15-second timeout. The bot must return a successful status with an empty body or a JSON object. If the object includes `success`, set it to `true`. Redirects, malformed replies, and failed syncs leave the Discord account linked so the participant can retry.
+
 ## Email notifications
 
 The notification plugin queues local domain notifications and can deliver through configured providers. A missing provider must not be described as successful external delivery. Tests keep provider operations local and never send real email.

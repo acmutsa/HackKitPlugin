@@ -9,11 +9,20 @@ export function DiscordSyncButton() {
 	const router = useRouter();
 	const [pending, setPending] = React.useState(false);
 	async function sync() {
+		if (pending) return;
 		setPending(true);
 		const result = await client("@post/discord/sync-member-roles");
 		setPending(false);
 		if (result.error) {
 			showHackkitError(result.error);
+			return;
+		}
+		if (result.data.status === "skipped") {
+			toast.info("Discord role sync isn't configured for this event.");
+			return;
+		}
+		if (result.data.status === "failed") {
+			toast.error("Discord role sync failed. Please try again.");
 			return;
 		}
 		toast.success("Discord roles synced.");
