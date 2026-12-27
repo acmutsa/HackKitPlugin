@@ -10,7 +10,7 @@ export default defineConfig({
 		"http/client": "src/http/client.ts",
 		"http/event-pass": "src/http/event-pass.ts",
 	},
-	format: ["cjs", "esm"],
+	format: ["esm"],
 	dts: true,
 	external: ["vitest"],
 });
