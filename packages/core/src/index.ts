@@ -121,6 +121,8 @@ export type {
 	AdminOverview,
 	AdminUserExportRow,
 	AdminUserRecord,
+	AdminUserPage,
+	AdminUserSummary,
 	PublicUserProfile,
 	NotificationDeliveryAttempt,
 	NotificationIntent,

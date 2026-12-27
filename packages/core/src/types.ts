@@ -33,6 +33,31 @@ export type AdminUserRecord = {
 	ban: UserBan | null;
 };
 
+export type AdminUserSummary = {
+	user: Pick<
+		User,
+		| "id"
+		| "name"
+		| "email"
+		| "hackTag"
+		| "isApproved"
+		| "createdAt"
+		| "checkedInAt"
+	>;
+	role: Pick<Role, "name"> | null;
+	hacker: Pick<Hacker, "userId"> | null;
+	ban: Pick<UserBan, "authId"> | null;
+	rsvp: Pick<Rsvp, "status" | "waitlistPosition"> | null;
+};
+
+export type AdminUserPage = {
+	users: AdminUserSummary[];
+	page: number;
+	pages: number;
+	query: string;
+	total: number;
+};
+
 export type PublicUserProfile = {
 	user: Pick<
 		User,

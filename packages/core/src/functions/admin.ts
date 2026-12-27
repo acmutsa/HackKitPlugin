@@ -1,5 +1,4 @@
-import { serialize } from "@mikro-orm/core";
-import { readUser } from "../mikro/user";
+import { serialize, sql } from "@mikro-orm/core";
 import type { HackkitRuntimeContext } from "../hackkit-context";
 import { coreModels } from "../models";
 import { CorePermission } from "../permissions";
@@ -7,13 +6,15 @@ import type {
 	AdminOverview,
 	AdminUserExportRow,
 	AdminUserRecord,
+	AdminUserPage,
+	User,
 	AuthId,
 	Role,
 } from "../types";
 
 export type AdminApiContext = Pick<
 	HackkitRuntimeContext,
-	"em" | "requirePermission" | "getUserOrThrow"
+	"em" | "requirePermission" | "now"
 >;
 
 function toDateKey(date: Date): string {
@@ -24,8 +25,20 @@ function toIsoString(date?: Date | null): string {
 	return date ? date.toISOString() : "";
 }
 
+function indexBy<T, K extends keyof T>(rows: T[], key: K) {
+	return new Map(rows.map((row) => [row[key], row]));
+}
+
+function relationFilters(users: Pick<User, "id" | "roleId">[]) {
+	const ids = users.map((user) => user.id);
+	const roles = new Set(
+		users.flatMap((user) => (user.roleId ? [user.roleId] : [])),
+	);
+	return { ids: { $in: ids }, roleIds: { $in: [...roles] } };
+}
+
 export function createAdminApi(context: AdminApiContext) {
-	const { em, requirePermission, getUserOrThrow } = context;
+	const { em, requirePermission, now } = context;
 
 	async function listRolesForAdmin(actorAuthId: AuthId): Promise<Role[]> {
 		await requirePermission(actorAuthId, CorePermission.RolesView);
@@ -38,27 +51,42 @@ export function createAdminApi(context: AdminApiContext) {
 		);
 	}
 
-	async function hydrateUser(
-		user: AdminUserRecord["user"],
-	): Promise<AdminUserRecord> {
-		const [userData, hacker, rsvp, role, ban] = await Promise.all([
-			em.findOne(coreModels.userData, { authId: user.id }),
-			em.findOne(coreModels.hacker, { userId: user.id }),
-			em.findOne(coreModels.rsvp, { authId: user.id }),
-			user.roleId
-				? em.findOne(coreModels.role, { id: user.roleId })
-				: null,
-			em.findOne(coreModels.userBan, { authId: user.id }),
-		]);
+	const newestFirst = { createdAt: "desc", id: "asc" } as const;
 
-		return {
-			user,
-			userData: userData ? serialize(userData) : null,
-			hacker: hacker ? serialize(hacker) : null,
-			rsvp: rsvp ? serialize(rsvp) : null,
-			role: role ? serialize(role) : null,
-			ban: ban ? serialize(ban) : null,
-		};
+	// Fetch each relation once per batch. Keep the input order and stay below
+	// SQLite's parameter limit even for exports of large events.
+	async function hydrateUsers(users: User[]): Promise<AdminUserRecord[]> {
+		const records: AdminUserRecord[] = [];
+		const batchSize = 500;
+		for (let start = 0; start < users.length; start += batchSize) {
+			const batch = users.slice(start, start + batchSize);
+			const { ids, roleIds } = relationFilters(batch);
+			const [data, hackers, rsvps, roles, bans] = await Promise.all([
+				em.find(coreModels.userData, { authId: ids }),
+				em.find(coreModels.hacker, { userId: ids }),
+				em.find(coreModels.rsvp, { authId: ids }),
+				em.find(coreModels.role, { id: roleIds }),
+				em.find(coreModels.userBan, { authId: ids }),
+			]);
+			const dataByUser = indexBy(serialize(data), "authId");
+			const hackerByUser = indexBy(serialize(hackers), "userId");
+			const rsvpByUser = indexBy(serialize(rsvps), "authId");
+			const roleById = indexBy(serialize(roles), "id");
+			const banByUser = indexBy(serialize(bans), "authId");
+			for (const user of batch) {
+				records.push({
+					user,
+					userData: dataByUser.get(user.id) ?? null,
+					hacker: hackerByUser.get(user.id) ?? null,
+					rsvp: rsvpByUser.get(user.id) ?? null,
+					role: user.roleId
+						? (roleById.get(user.roleId) ?? null)
+						: null,
+					ban: banByUser.get(user.id) ?? null,
+				});
+			}
+		}
+		return records;
 	}
 
 	async function listUsers(input: {
@@ -68,70 +96,186 @@ export function createAdminApi(context: AdminApiContext) {
 		const users = await em.find(
 			coreModels.user,
 			{},
-			{ orderBy: { createdAt: "desc" } },
+			{ orderBy: newestFirst },
 		);
-		return Promise.all(serialize(users).map(hydrateUser));
+		return hydrateUsers(serialize(users));
+	}
+
+	/** Limit the data sent to the browser to the fields shown in the table. */
+	async function listUsersPage(input: {
+		actorAuthId: AuthId;
+		page?: number;
+		query?: string;
+	}): Promise<AdminUserPage> {
+		await requirePermission(input.actorAuthId, CorePermission.UsersView);
+		const pageSize = 50;
+		const query = input.query?.trim().slice(0, 255) ?? "";
+		const pattern = { $like: `%${query.toLowerCase()}%` };
+		const where = () =>
+			query
+				? {
+						$or: [
+							{ [sql.lower("name")]: pattern },
+							{ [sql.lower("email")]: pattern },
+							{ hackTag: pattern },
+						],
+					}
+				: {};
+		const total = await em.count(coreModels.user, where());
+		const pages = Math.max(1, Math.ceil(total / pageSize));
+		const requested = input.page ?? 1;
+		const page = Number.isSafeInteger(requested)
+			? Math.max(1, Math.min(requested, pages))
+			: 1;
+		const users = await em.find(coreModels.user, where(), {
+			orderBy: newestFirst,
+			limit: pageSize,
+			offset: (page - 1) * pageSize,
+			fields: [
+				"id",
+				"name",
+				"email",
+				"hackTag",
+				"isApproved",
+				"createdAt",
+				"checkedInAt",
+				"roleId",
+			],
+			disableIdentityMap: true,
+		});
+		const { ids, roleIds } = relationFilters(users);
+		const [hackers, rsvps, roles, bans] = await Promise.all([
+			em.find(
+				coreModels.hacker,
+				{ userId: ids },
+				{ fields: ["userId"], disableIdentityMap: true },
+			),
+			em.find(
+				coreModels.rsvp,
+				{ authId: ids },
+				{
+					fields: ["authId", "status", "waitlistPosition"],
+					disableIdentityMap: true,
+				},
+			),
+			em.find(
+				coreModels.role,
+				{ id: roleIds },
+				{ fields: ["id", "name"], disableIdentityMap: true },
+			),
+			em.find(
+				coreModels.userBan,
+				{ authId: ids },
+				{ fields: ["authId"], disableIdentityMap: true },
+			),
+		]);
+		const hackerByUser = indexBy(serialize(hackers), "userId");
+		const rsvpByUser = indexBy(serialize(rsvps), "authId");
+		const roleById = indexBy(serialize(roles), "id");
+		const banByUser = indexBy(serialize(bans), "authId");
+		return {
+			page,
+			pages,
+			total,
+			query,
+			users: serialize(users).map((user) => ({
+				user,
+				hacker: hackerByUser.get(user.id) ?? null,
+				rsvp: rsvpByUser.get(user.id) ?? null,
+				role: user.roleId ? (roleById.get(user.roleId) ?? null) : null,
+				ban: banByUser.get(user.id) ?? null,
+			})),
+		};
+	}
+
+	async function findUser(
+		actorAuthId: AuthId,
+		where: { id: string } | { hackTag: string },
+	) {
+		await requirePermission(actorAuthId, CorePermission.UsersView);
+		const user = await em.findOne(coreModels.user, where);
+		if (!user) return null;
+		const [record] = await hydrateUsers([serialize(user)]);
+		return record;
 	}
 
 	async function getUser(input: {
 		actorAuthId: AuthId;
 		targetAuthId: AuthId;
 	}): Promise<AdminUserRecord | null> {
-		await requirePermission(input.actorAuthId, CorePermission.UsersView);
-		const user = await readUser(em, { id: input.targetAuthId });
-		return user ? hydrateUser(user) : null;
+		return findUser(input.actorAuthId, { id: input.targetAuthId });
 	}
 
 	async function getUserByHackTag(input: {
 		actorAuthId: AuthId;
 		hackTag: string;
 	}): Promise<AdminUserRecord | null> {
-		await requirePermission(input.actorAuthId, CorePermission.UsersView);
-		const user = await readUser(em, {
+		return findUser(input.actorAuthId, {
 			hackTag: input.hackTag.toLowerCase(),
 		});
-		return user ? hydrateUser(user) : null;
 	}
 
 	async function getOverview(input: {
 		actorAuthId: AuthId;
 	}): Promise<AdminOverview> {
 		await requirePermission(input.actorAuthId, CorePermission.Admin);
-		const records = await listUsers({ actorAuthId: input.actorAuthId });
-		const today = new Date();
+		const start = new Date(now());
+		start.setUTCHours(0, 0, 0, 0);
+		start.setUTCDate(start.getUTCDate() - 6);
 		const recentSignups = Array.from({ length: 7 }, (_, index) => {
-			const date = new Date(today);
-			date.setUTCDate(today.getUTCDate() - index);
+			const date = new Date(start);
+			date.setUTCDate(start.getUTCDate() + index);
 			return { date: toDateKey(date), count: 0 };
-		}).reverse();
+		});
+		const [
+			totalUsers,
+			totalHackers,
+			approvedUsers,
+			unapprovedBans,
+			bannedUsers,
+			checkedInUsers,
+			rsvps,
+			signups,
+			recentUsers,
+		] = await Promise.all([
+			em.count(coreModels.user),
+			em.count(coreModels.hacker),
+			em.count(coreModels.user, { isApproved: true }),
+			// Count only bans that overlap with the unapproved population.
+			em.count<{ authId: string | Pick<User, "isApproved"> }>(
+				coreModels.userBan.meta.class,
+				{ authId: { isApproved: false } },
+			),
+			em.count(coreModels.userBan),
+			em.count(coreModels.user, { checkedInAt: { $ne: null } }),
+			em.countBy(coreModels.rsvp, "status"),
+			em.find(
+				coreModels.user,
+				{ createdAt: { $gte: start } },
+				{ fields: ["createdAt"], disableIdentityMap: true },
+			),
+			em
+				.find(coreModels.user, {}, { orderBy: newestFirst, limit: 10 })
+				.then((users) => hydrateUsers(serialize(users))),
+		]);
 		const recentCounts = new Map(
 			recentSignups.map((item) => [item.date, item]),
 		);
-
-		for (const record of records) {
-			const bucket = recentCounts.get(toDateKey(record.user.createdAt));
-			if (bucket) bucket.count += 1;
+		for (const user of signups) {
+			const bucket = recentCounts.get(toDateKey(user.createdAt));
+			if (bucket) bucket.count++;
 		}
-
 		return {
-			totalUsers: records.length,
-			totalHackers: records.filter((record) => record.hacker).length,
-			approvedUsers: records.filter((record) => record.user.isApproved)
-				.length,
-			pendingApprovalUsers: records.filter(
-				(record) => !record.user.isApproved && !record.ban,
-			).length,
-			bannedUsers: records.filter((record) => record.ban).length,
-			checkedInUsers: records.filter((record) => record.user.checkedInAt)
-				.length,
-			confirmedRsvps: records.filter(
-				(record) => record.rsvp?.status === "confirmed",
-			).length,
-			waitlistedRsvps: records.filter(
-				(record) => record.rsvp?.status === "waitlisted",
-			).length,
+			totalUsers,
+			totalHackers,
+			approvedUsers,
+			pendingApprovalUsers: totalUsers - approvedUsers - unapprovedBans,
+			bannedUsers,
+			checkedInUsers,
+			confirmedRsvps: rsvps.confirmed ?? 0,
+			waitlistedRsvps: rsvps.waitlisted ?? 0,
 			recentSignups,
-			recentUsers: records.slice(0, 10),
+			recentUsers,
 		};
 	}
 
@@ -187,6 +331,7 @@ export function createAdminApi(context: AdminApiContext) {
 		getUserByHackTag,
 		listRoles: listRolesForAdmin,
 		listUsers,
+		listUsersPage,
 		exportUsers,
 	};
 }

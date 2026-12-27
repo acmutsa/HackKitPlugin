@@ -3,9 +3,11 @@
 import type {
 	AdminOverview,
 	AdminUserRecord,
+	AdminUserSummary,
+	AdminUserPage,
 	Role,
 } from "@hackkit/core/client";
-import { BadgeText, formatDateTime, fullName } from "../lib/admin-console";
+import { BadgeText, formatDateTime } from "../lib/admin-console";
 import { useHackKitNavigation } from "../provider";
 import {
 	Card,
@@ -14,6 +16,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "./ui/card";
+import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { AdminUserActions, AdminRoleManager } from "./admin-console-controls";
 
@@ -109,7 +112,7 @@ export function AdminOverviewPanel({
 								className="block rounded-md border p-3 hover:bg-muted"
 							>
 								<div className="font-medium">
-									{fullName(record)}
+									{record.user.name}
 								</div>
 								<div className="text-sm text-muted-foreground">
 									{record.user.email}
@@ -123,14 +126,22 @@ export function AdminOverviewPanel({
 	);
 }
 
+function userPageHref(page: number, query: string) {
+	const params = new URLSearchParams({ page: String(page) });
+	if (query) params.set("q", query);
+	return `?${params}`;
+}
+
 export type AdminUsersTableProps = {
-	users: AdminUserRecord[];
+	users: AdminUserSummary[];
+	pagination?: Omit<AdminUserPage, "users">;
 	exportHref?: string;
 	showEventOperations?: boolean;
 };
 
 export function AdminUsersTable({
 	users,
+	pagination,
 	exportHref,
 	showEventOperations = true,
 }: AdminUsersTableProps) {
@@ -138,17 +149,41 @@ export function AdminUsersTable({
 
 	return (
 		<div className="space-y-4">
-			<div className="flex items-center justify-between gap-4">
+			<div className="flex flex-wrap items-center justify-between gap-4">
+				{pagination && (
+					<form
+						role="search"
+						className="flex flex-wrap items-center gap-2"
+					>
+						<Input
+							key={pagination.query}
+							className="min-w-40 flex-1 sm:min-w-64"
+							type="search"
+							name="q"
+							aria-label="Search users"
+							placeholder="Name, email, or HackTag"
+							maxLength={255}
+							defaultValue={pagination.query}
+						/>
+						<Button type="submit">Search</Button>
+						{pagination.query && (
+							<Link href="?page=1" className="text-sm underline">
+								Clear
+							</Link>
+						)}
+					</form>
+				)}
 				<p className="text-sm text-muted-foreground">
-					Total users: {users.length}
+					{pagination?.query ? "Matching users" : "Total users"}:{" "}
+					{pagination?.total ?? users.length}
 				</p>
 				{exportHref ? (
 					<Button asChild variant="outline">
-						<a href={exportHref}>Export CSV</a>
+						<a href={exportHref}>Export all users (CSV)</a>
 					</Button>
 				) : null}
 			</div>
-			<div className="overflow-hidden rounded-lg border">
+			<div className="overflow-x-auto rounded-lg border">
 				<table className="w-full text-sm">
 					<thead className="bg-muted text-left">
 						<tr>
@@ -169,6 +204,18 @@ export function AdminUsersTable({
 						</tr>
 					</thead>
 					<tbody>
+						{users.length === 0 && (
+							<tr>
+								<td
+									colSpan={showEventOperations ? 6 : 4}
+									className="p-6 text-center text-sm text-muted-foreground"
+								>
+									{pagination?.query
+										? "No users match your search."
+										: "No users have registered yet."}
+								</td>
+							</tr>
+						)}
 						{users.map((record) => (
 							<tr key={record.user.id} className="border-t">
 								<td className="px-4 py-3">
@@ -178,7 +225,7 @@ export function AdminUsersTable({
 										)}
 										className="font-medium hover:underline"
 									>
-										{fullName(record)}
+										{record.user.name}
 									</Link>
 									<div className="text-muted-foreground">
 										{record.user.email}
@@ -239,6 +286,38 @@ export function AdminUsersTable({
 					</tbody>
 				</table>
 			</div>
+			{pagination && pagination.pages > 1 && (
+				<nav
+					aria-label="User pages"
+					className="flex items-center justify-center gap-4 text-sm"
+				>
+					{pagination.page > 1 && (
+						<Link
+							className="underline"
+							href={userPageHref(
+								pagination.page - 1,
+								pagination.query,
+							)}
+						>
+							Previous
+						</Link>
+					)}
+					<span>
+						Page {pagination.page} of {pagination.pages}
+					</span>
+					{pagination.page < pagination.pages && (
+						<Link
+							className="underline"
+							href={userPageHref(
+								pagination.page + 1,
+								pagination.query,
+							)}
+						>
+							Next
+						</Link>
+					)}
+				</nav>
+			)}
 		</div>
 	);
 }
@@ -259,7 +338,7 @@ export function AdminUserDetail({
 			<div className="space-y-6">
 				<Card>
 					<CardHeader>
-						<CardTitle>{fullName(record)}</CardTitle>
+						<CardTitle>{record.user.name}</CardTitle>
 						<CardDescription>{record.user.email}</CardDescription>
 					</CardHeader>
 					<CardContent className="grid gap-4 sm:grid-cols-2">
@@ -429,7 +508,7 @@ function Detail({ label, value }: { label: string; value?: string }) {
 	);
 }
 
-function formatRsvpStatus(record: AdminUserRecord["rsvp"]): string {
+function formatRsvpStatus(record: AdminUserSummary["rsvp"]): string {
 	if (!record) return "No RSVP";
 	if (record.status === "waitlisted" && record.waitlistPosition) {
 		return `Waitlisted #${record.waitlistPosition}`;

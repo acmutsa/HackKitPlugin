@@ -11,7 +11,6 @@ export default async function AdminLayout({
 	children: React.ReactNode;
 }) {
 	const guards = await getPageGuards();
-	await guards.requireNotBanned();
 	await guards.requirePermission(CorePermission.Admin);
 
 	const navItems = [
@@ -24,7 +23,7 @@ export default async function AdminLayout({
 	];
 
 	return (
-		<div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-7xl gap-8 px-6 py-8 md:grid-cols-[14rem_1fr]">
+		<div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-7xl gap-8 px-6 py-8 md:grid-cols-[14rem_minmax(0,1fr)]">
 			<aside className="space-y-4">
 				<div>
 					<h1 className="text-lg font-semibold">Admin</h1>
