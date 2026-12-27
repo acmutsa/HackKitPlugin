@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type {
 	registerHackerSchema,
+	SettingKey,
 	Event,
 	EventTypes,
 	ResolvedHackathonSetting,
@@ -101,6 +102,7 @@ export type CheckInScannerProps = {
 
 export type HackathonSettingsFormProps = {
 	settings: ResolvedHackathonSetting[];
+	limitUsage?: Partial<Record<SettingKey, number>>;
 	className?: string;
 };
 

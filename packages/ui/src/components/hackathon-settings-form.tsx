@@ -43,7 +43,9 @@ function groupSettings(settings: readonly ResolvedHackathonSetting[]) {
 	const groups = new Map<string, ResolvedHackathonSetting[]>();
 	for (const setting of settings) {
 		const category = setting.category ?? "General";
-		groups.set(category, [...(groups.get(category) ?? []), setting]);
+		const group = groups.get(category);
+		if (group) group.push(setting);
+		else groups.set(category, [setting]);
 	}
 	return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
@@ -76,8 +78,30 @@ function toSettingPayloadValue(
 		: value;
 }
 
+function LimitUsage({ used, value }: { used?: number; value: FormValue }) {
+	if (used === undefined) return null;
+	const limit = Number(value);
+	const above = Number.isInteger(limit) && limit > 0 && used > limit;
+	return (
+		<p
+			role="status"
+			className={cn(
+				"text-sm",
+				above
+					? "font-medium text-destructive"
+					: "text-muted-foreground",
+			)}
+		>
+			{above
+				? `This limit is below the current count of ${used}. Existing entries will be kept.`
+				: `Current count: ${used}`}
+		</p>
+	);
+}
+
 export function HackathonSettingsForm({
 	settings,
+	limitUsage,
 	className,
 }: HackathonSettingsFormProps) {
 	const { client } = useHackKitUI();
@@ -117,6 +141,7 @@ export function HackathonSettingsForm({
 				defaultValue: boolean | number;
 			} => update.value !== null && update.value !== update.defaultValue,
 		);
+	const busy = isSaving || resettingKey !== null;
 	const hasDirty = dirtyUpdates.length > 0;
 	const hasInvalidNumbers = invalidNumberKeys.length > 0;
 
@@ -136,7 +161,7 @@ export function HackathonSettingsForm({
 	}
 
 	async function saveChanges() {
-		if (!hasDirty || hasInvalidNumbers) return;
+		if (busy || !hasDirty || hasInvalidNumbers) return;
 		setIsSaving(true);
 		const result = await client("@post/settings/set", {
 			body: {
@@ -151,13 +176,11 @@ export function HackathonSettingsForm({
 			showHackkitError(result.error);
 			return;
 		}
+		const saved = new Map(
+			result.data.map((setting) => [setting.key, setting]),
+		);
 		setCurrentSettings((existing) =>
-			existing.map(
-				(setting) =>
-					result.data.find(
-						(updated) => updated.key === setting.key,
-					) ?? setting,
-			),
+			existing.map((setting) => saved.get(setting.key) ?? setting),
 		);
 		toast.success("Settings saved.");
 	}
@@ -201,13 +224,19 @@ export function HackathonSettingsForm({
 											{setting.description}
 										</p>
 										{setting.type === "number" &&
-										setting.unit ? (
+										setting.unit &&
+										limitUsage?.[setting.key] ===
+											undefined ? (
 											<p className="text-xs text-muted-foreground">
 												Unit: {setting.unit}
 											</p>
 										) : null}
+										<LimitUsage
+											used={limitUsage?.[setting.key]}
+											value={values[setting.key]}
+										/>
 									</div>
-									<div className="flex items-center gap-3">
+									<div className="flex flex-wrap items-center gap-3">
 										{setting.type === "boolean" ? (
 											<Checkbox
 												id={setting.key}
@@ -251,10 +280,7 @@ export function HackathonSettingsForm({
 										<Button
 											type="button"
 											variant="outline"
-											disabled={
-												resettingKey === setting.key ||
-												setting.isDefault
-											}
+											disabled={busy || setting.isDefault}
 											onClick={() =>
 												resetSetting(setting)
 											}
@@ -271,7 +297,7 @@ export function HackathonSettingsForm({
 			<div className="flex justify-end">
 				<Button
 					type="button"
-					disabled={!hasDirty || hasInvalidNumbers || isSaving}
+					disabled={!hasDirty || hasInvalidNumbers || busy}
 					onClick={saveChanges}
 				>
 					{isSaving ? "Saving..." : "Save Changes"}

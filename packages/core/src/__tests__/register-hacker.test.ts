@@ -223,6 +223,19 @@ describe("registerHacker onboarding side effects", () => {
 			approved: true,
 		});
 
+		// Approving a non-competing organizer does not consume another place.
+		await hackkit.users.approveUser({
+			actorAuthId: "admin-auth",
+			targetAuthId: "admin-auth",
+			approved: true,
+		});
+		expect(
+			await hackkit.settings.getLimitUsage({ actorAuthId: "admin-auth" }),
+		).toEqual({
+			[CoreSetting.MaximumRegistrations]: 2,
+			[CoreSetting.HackathonCapacity]: 1,
+			[CoreSetting.RsvpLimit]: 0,
+		});
 		await expect(
 			hackkit.users.approveUser({
 				actorAuthId: "admin-auth",

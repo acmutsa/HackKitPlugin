@@ -10,9 +10,11 @@ export default async function AdminSettingsPage() {
 		CorePermission.SettingsManage,
 	);
 	const { hackkit } = await getRuntime();
-	const settings = await hackkit.settings.list({
-		actorAuthId: principal.user.id,
-	});
+	const actor = { actorAuthId: principal.user.id };
+	const [settings, limitUsage] = await Promise.all([
+		hackkit.settings.list(actor),
+		hackkit.settings.getLimitUsage(actor),
+	]);
 
 	return (
 		<main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
@@ -22,7 +24,10 @@ export default async function AdminSettingsPage() {
 					Manage live hackathon policy settings.
 				</p>
 			</div>
-			<HackathonSettingsForm settings={settings} />
+			<HackathonSettingsForm
+				limitUsage={limitUsage}
+				settings={settings}
+			/>
 		</main>
 	);
 }

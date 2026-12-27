@@ -9,6 +9,15 @@ export type RegisterNewHackerPolicyResult = {
 	requireApproval: boolean;
 };
 
+/** Staff without hacker registrations do not consume participant capacity. */
+export function countApprovedHackers(em: EntityManager) {
+	// mapToPk exposes the key as a string, but the ORM can filter on the related user.
+	return em.count<{ userId: string | Pick<User, "isApproved"> }>(
+		coreModels.hacker.meta.class,
+		{ userId: { isApproved: true } },
+	);
+}
+
 export function createCompetitorRegistrationPolicy(
 	em: EntityManager,
 	settings: Pick<
@@ -21,11 +30,7 @@ export function createCompetitorRegistrationPolicy(
 	): Promise<void> {
 		if (
 			hackathonCapacity > 0 &&
-			// mapToPk exposes the key as a string, but the ORM can filter on the related user.
-			(await em.count<{ userId: string | Pick<User, "isApproved"> }>(
-				coreModels.hacker.meta.class,
-				{ userId: { isApproved: true } },
-			)) >= hackathonCapacity
+			(await countApprovedHackers(em)) >= hackathonCapacity
 		) {
 			throw new HackKitError(
 				"INVALID_OPERATION",

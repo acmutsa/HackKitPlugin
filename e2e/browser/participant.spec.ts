@@ -108,6 +108,31 @@ test("a seeded owner can open basic administration", async ({
 	await expect(page.getByRole("table")).toContainText(owner.email);
 });
 
+test("capacity warns below current approvals and accepts an unlimited value", async ({
+	app,
+	page,
+	request,
+}) => {
+	const owner = await signup(request, app.baseURL);
+	await databaseAction(app, "promote", owner.id);
+	for (let i = 0; i < 2; i++) {
+		await completeRegistration(
+			app.baseURL,
+			await signup(request, app.baseURL),
+		);
+	}
+	await signIn(page, owner);
+	await page.goto("/admin/settings");
+	const capacity = page.getByRole("spinbutton", {
+		name: "Hackathon capacity",
+	});
+	const warning = page.getByText(/This limit is below the current count/);
+	await capacity.fill("1");
+	await expect(warning).toBeVisible();
+	await capacity.fill("0");
+	await expect(warning).toHaveCount(0);
+});
+
 test("a stale session allows signing in and retrying a failed request", async ({
 	app,
 	page,

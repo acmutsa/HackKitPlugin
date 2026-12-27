@@ -11,7 +11,8 @@ import type {
 	SettingKey,
 	SettingValue,
 } from "../settings";
-import { validateSettingValue } from "../settings";
+import { countApprovedHackers } from "./registration-policy";
+import { CoreSetting, validateSettingValue } from "../settings";
 import type { AuthId, PermissionKey } from "../types";
 
 type SettingsApiContext = {
@@ -232,6 +233,21 @@ export function createSettingsApi(
 			await requireManage(input.actorAuthId);
 			const definition = getDefinition(definitions, input.key);
 			return resolveSetting(definition, await getRow(input.key));
+		},
+
+		/** Return counts for the thresholds the settings form can change. */
+		async getLimitUsage({ actorAuthId }: { actorAuthId: AuthId }) {
+			await requireManage(actorAuthId);
+			const [registered, approved, confirmed] = await Promise.all([
+				context.em.count(coreModels.hacker),
+				countApprovedHackers(context.em),
+				context.em.count(coreModels.rsvp, { status: "confirmed" }),
+			]);
+			return {
+				[CoreSetting.MaximumRegistrations]: registered,
+				[CoreSetting.HackathonCapacity]: approved,
+				[CoreSetting.RsvpLimit]: confirmed,
+			};
 		},
 
 		async list(input: {
