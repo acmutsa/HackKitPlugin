@@ -23,7 +23,7 @@ export function HackerRegistrationClient({
 		<HackerRegistrationForm
 			currentUser={currentUser}
 			defaultValues={defaultValues}
-			localStorageKey={`web:onboarding:${currentUser.id}:hacker`}
+			sessionStorageKey={`web:onboarding:${currentUser.id}:hacker`}
 			successRedirectTo={successRedirectTo}
 			schoolOptions={registrationOptions?.schools}
 			majorOptions={registrationOptions?.majors}

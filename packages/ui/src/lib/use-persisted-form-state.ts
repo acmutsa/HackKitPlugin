@@ -3,61 +3,61 @@
 import * as React from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 
+export type FormDraftOptions =
+	| { sessionStorageKey?: string; localStorageKey?: never }
+	| { localStorageKey?: string; sessionStorageKey?: never };
+
 function jsonReplacer(_key: string, value: unknown) {
-	if (typeof value === "number" && !Number.isFinite(value)) {
-		return undefined;
-	}
+	if (typeof value === "number" && !Number.isFinite(value)) return undefined;
 	return value;
 }
 
+/** Restore before subscribing so a fresh form never overwrites its saved draft. */
 export function usePersistedFormState<TValues extends FieldValues>(
-	form: UseFormReturn<TValues>,
-	storageKey?: string,
+	{ getValues, reset, subscribe }: UseFormReturn<TValues>,
+	{ localStorageKey, sessionStorageKey }: FormDraftOptions,
 ) {
-	const [hydrated, setHydrated] = React.useState(false);
+	const key = sessionStorageKey ?? localStorageKey;
+	const target = sessionStorageKey ? "sessionStorage" : "localStorage";
 
 	React.useEffect(() => {
-		if (!storageKey) {
-			setHydrated(true);
-			return;
-		}
-
+		if (!key) return;
 		try {
-			const stored = window.localStorage.getItem(storageKey);
+			const stored = window[target].getItem(key);
 			if (stored) {
-				const values = JSON.parse(stored) as Partial<TValues>;
-				form.reset({ ...form.getValues(), ...values });
+				const values: unknown = JSON.parse(stored);
+				if (
+					values &&
+					typeof values === "object" &&
+					!Array.isArray(values)
+				) {
+					reset({ ...getValues(), ...values });
+				}
 			}
 		} catch {
-			// Ignore invalid or unavailable localStorage state.
-		} finally {
-			setHydrated(true);
+			// A stale draft or blocked storage must not prevent registration.
 		}
-	}, [form, storageKey]);
-
-	React.useEffect(() => {
-		if (!storageKey || !hydrated) return;
-
-		const subscription = form.watch((values) => {
-			try {
-				window.localStorage.setItem(
-					storageKey,
-					JSON.stringify(values, jsonReplacer),
-				);
-			} catch {
-				// Ignore quota/security errors; form submission still works.
-			}
+		return subscribe({
+			formState: { values: true },
+			callback({ values }) {
+				try {
+					window[target].setItem(
+						key,
+						JSON.stringify(values, jsonReplacer),
+					);
+				} catch {
+					// Storage is optional, including when the quota is exhausted.
+				}
+			},
 		});
-
-		return () => subscription.unsubscribe();
-	}, [form, hydrated, storageKey]);
+	}, [getValues, reset, subscribe, key, target]);
 
 	return React.useCallback(() => {
-		if (!storageKey) return;
+		if (!key) return;
 		try {
-			window.localStorage.removeItem(storageKey);
+			window[target].removeItem(key);
 		} catch {
-			// Ignore unavailable localStorage.
+			// Unavailable storage does not affect a successful submission.
 		}
-	}, [storageKey]);
+	}, [key, target]);
 }

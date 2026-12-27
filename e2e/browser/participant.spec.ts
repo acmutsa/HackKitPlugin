@@ -27,6 +27,28 @@ test("signup, onboarding, persisted registration, signout and signin", async ({
 	).toContainText("University of Texas at San Antonio");
 });
 
+test("unsaved registration details survive a reload only in the editing tab", async ({
+	app,
+	page,
+	request,
+}) => {
+	const account = await signup(request, app.baseURL);
+	await completeRegistration(app.baseURL, account);
+	await signIn(page, account);
+	await page.goto("/settings/registration");
+	const note = page.getByLabel("Accommodation note");
+	await note.fill("Check the venue details");
+	await page.reload();
+	await expect(note).toHaveValue("Check the venue details");
+	const other = await page.context().newPage();
+	try {
+		await other.goto(page.url());
+		await expect(other.getByLabel("Accommodation note")).toHaveValue("");
+	} finally {
+		await other.close();
+	}
+});
+
 test("anonymous and incomplete accounts are redirected; participants cannot open admin pages", async ({
 	app,
 	page,

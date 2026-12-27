@@ -8,7 +8,10 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import { cn } from "../lib/cn";
-import { usePersistedFormState } from "../lib/use-persisted-form-state";
+import {
+	usePersistedFormState,
+	type FormDraftOptions,
+} from "../lib/use-persisted-form-state";
 import { FieldError } from "./form-fields";
 import { Button } from "./ui/button";
 import {
@@ -25,10 +28,9 @@ const hackTagFormSchema = claimHackTagSchema.omit({ authId: true });
 
 export type HackTagFormValues = z.infer<typeof hackTagFormSchema>;
 
-export type HackTagFormProps = {
+export type HackTagFormProps = FormDraftOptions & {
 	currentUser: User;
 	defaultValues?: Partial<HackTagFormValues>;
-	localStorageKey?: string;
 	successRedirectTo?: string;
 	className?: string;
 };
@@ -36,9 +38,9 @@ export type HackTagFormProps = {
 export function HackTagForm({
 	currentUser,
 	defaultValues,
-	localStorageKey,
 	successRedirectTo,
 	className,
+	...draft
 }: HackTagFormProps) {
 	const { client, navigation } = useHackKitUI();
 	const redirectTo =
@@ -49,7 +51,7 @@ export function HackTagForm({
 			hackTag: defaultValues?.hackTag ?? currentUser.hackTag ?? "",
 		},
 	});
-	const clearPersistedState = usePersistedFormState(form, localStorageKey);
+	const clearPersistedState = usePersistedFormState(form, draft);
 
 	async function onSubmit(values: HackTagFormValues) {
 		const result = await client("@post/users/claim-hack-tag", {

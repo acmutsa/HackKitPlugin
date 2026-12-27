@@ -14,7 +14,10 @@ import { z } from "zod";
 import { useHackKitUI } from "../provider";
 import type { UserDataFormValues } from "../types";
 import { cn } from "../lib/cn";
-import { usePersistedFormState } from "../lib/use-persisted-form-state";
+import {
+	usePersistedFormState,
+	type FormDraftOptions,
+} from "../lib/use-persisted-form-state";
 import { Button } from "./ui/button";
 import {
 	Card,
@@ -31,11 +34,10 @@ import { Textarea } from "./ui/textarea";
 
 export type { UserDataFormValues };
 
-export type UserDataFormProps = {
+export type UserDataFormProps = FormDraftOptions & {
 	currentUser: User;
 	userDataOptions: UserDataOptions;
 	defaultValues?: Partial<UserDataFormValues> | null;
-	localStorageKey?: string;
 	successRedirectTo?: string;
 	className?: string;
 };
@@ -269,9 +271,9 @@ export function UserDataForm({
 	currentUser,
 	userDataOptions,
 	defaultValues,
-	localStorageKey,
 	successRedirectTo,
 	className,
+	...draft
 }: UserDataFormProps) {
 	const { client, navigation } = useHackKitUI();
 	const redirectTo = successRedirectTo ?? navigation.routes.dashboard;
@@ -283,7 +285,7 @@ export function UserDataForm({
 		resolver: zodResolver(schema),
 		defaultValues: { ...emptyDefaults, ...defaultValues },
 	});
-	const clearPersistedState = usePersistedFormState(form, localStorageKey);
+	const clearPersistedState = usePersistedFormState(form, draft);
 
 	async function onSubmit(values: UserDataFormValues) {
 		const result = await client("@post/user-data/complete", {

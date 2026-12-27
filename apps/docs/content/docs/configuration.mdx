@@ -21,6 +21,8 @@ For SMTP, set `SMTP_HOST` and supply both `SMTP_USERNAME` and `SMTP_PASSWORD` if
 
 The built-in forms accept PDF résumés and PNG, JPEG, GIF, or WebP profile photos. Each file must be non-empty and at most 10 MiB. Profile photos are public. Résumé downloads require the owner's session or the `core.hackers.view` permission.
 
+The starters keep unfinished registration forms in the current tab's session storage, under an account-specific key. A reload restores the draft. A successful submission clears it. For custom forms, pass `sessionStorageKey` for the same behavior or omit both storage keys to disable drafts. The older `localStorageKey` option still persists drafts across browser sessions.
+
 The UI registers a file with `location`, `fileName`, and byte `size`. For S3, configure a private bucket and allow browser PUT requests from your app origin with the file's content type. The signed URL includes its length and type. Send the file directly as the request body. Keep signed URLs private until they expire. Local and demo uploads enforce the limit while reading the request.
 
 ## Secrets

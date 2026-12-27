@@ -9,7 +9,10 @@ import { toast } from "sonner";
 import { useHackKitUI } from "../provider";
 import type { HackerRegistrationFormValues } from "../types";
 import { cn } from "../lib/cn";
-import { usePersistedFormState } from "../lib/use-persisted-form-state";
+import {
+	usePersistedFormState,
+	type FormDraftOptions,
+} from "../lib/use-persisted-form-state";
 import { Button } from "./ui/button";
 import {
 	Card,
@@ -27,10 +30,9 @@ const hackerRegistrationFormSchema = registerHackerSchema.omit({
 	group: true,
 });
 
-export type HackerRegistrationFormProps = {
+export type HackerRegistrationFormProps = FormDraftOptions & {
 	currentUser: User;
 	defaultValues?: Partial<HackerRegistrationFormValues>;
-	localStorageKey?: string;
 	successRedirectTo?: string;
 	className?: string;
 	schoolOptions?: readonly { value: string; label: string }[];
@@ -58,7 +60,6 @@ const DEFAULT_SOFTWARE_EXPERIENCE = [
 export function HackerRegistrationForm({
 	currentUser,
 	defaultValues,
-	localStorageKey,
 	successRedirectTo,
 	className,
 	schoolOptions,
@@ -67,6 +68,7 @@ export function HackerRegistrationForm({
 	softwareExperienceOptions = DEFAULT_SOFTWARE_EXPERIENCE,
 	heardFromOptions,
 	uploadResume,
+	...draft
 }: HackerRegistrationFormProps) {
 	const { client, navigation } = useHackKitUI();
 	const redirectTo = successRedirectTo ?? navigation.routes.dashboard;
@@ -88,7 +90,7 @@ export function HackerRegistrationForm({
 			...defaultValues,
 		},
 	});
-	const clearPersistedState = usePersistedFormState(form, localStorageKey);
+	const clearPersistedState = usePersistedFormState(form, draft);
 
 	async function onSubmit(values: HackerRegistrationFormValues) {
 		let resumeUrl = values.resumeUrl;
