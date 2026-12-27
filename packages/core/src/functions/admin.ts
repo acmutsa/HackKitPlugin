@@ -38,6 +38,8 @@ function relationFilters(users: Pick<User, "id" | "roleId">[]) {
 	return { ids: { $in: ids }, roleIds: { $in: [...roles] } };
 }
 
+const batchSize = 500;
+
 export function createAdminApi(context: AdminApiContext) {
 	const { em, requirePermission, now } = context;
 
@@ -56,18 +58,20 @@ export function createAdminApi(context: AdminApiContext) {
 
 	// Fetch each relation once per batch. Keep the input order and stay below
 	// SQLite's parameter limit even for exports of large events.
-	async function hydrateUsers(users: User[]): Promise<AdminUserRecord[]> {
+	async function hydrateUsers(
+		users: User[],
+		reader = em,
+	): Promise<AdminUserRecord[]> {
 		const records: AdminUserRecord[] = [];
-		const batchSize = 500;
 		for (let start = 0; start < users.length; start += batchSize) {
 			const batch = users.slice(start, start + batchSize);
 			const { ids, roleIds } = relationFilters(batch);
 			const [data, hackers, rsvps, roles, bans] = await Promise.all([
-				em.find(coreModels.userData, { authId: ids }),
-				em.find(coreModels.hacker, { userId: ids }),
-				em.find(coreModels.rsvp, { authId: ids }),
-				em.find(coreModels.role, { id: roleIds }),
-				em.find(coreModels.userBan, { authId: ids }),
+				reader.find(coreModels.userData, { authId: ids }),
+				reader.find(coreModels.hacker, { userId: ids }),
+				reader.find(coreModels.rsvp, { authId: ids }),
+				reader.find(coreModels.role, { id: roleIds }),
+				reader.find(coreModels.userBan, { authId: ids }),
 			]);
 			const dataByUser = indexBy(serialize(data), "authId");
 			const hackerByUser = indexBy(serialize(hackers), "userId");
@@ -313,50 +317,45 @@ export function createAdminApi(context: AdminApiContext) {
 		};
 	}
 
+	/** Read one page at a time so CSV downloads do not retain the full identity map. */
+	async function* exportUserBatches(input: {
+		actorAuthId: AuthId;
+	}): AsyncGenerator<AdminUserExportRow[]> {
+		await requirePermission(input.actorAuthId, CorePermission.UsersView);
+		const reader = em.fork({ keepTransactionContext: true });
+		let cursor: Pick<User, "createdAt" | "id"> | undefined;
+		while (true) {
+			const users = await reader.find(
+				coreModels.user,
+				cursor
+					? {
+							$or: [
+								{ createdAt: { $lt: cursor.createdAt } },
+								{
+									createdAt: cursor.createdAt,
+									id: { $gt: cursor.id },
+								},
+							],
+						}
+					: {},
+				{ orderBy: newestFirst, limit: batchSize },
+			);
+			const last = users.at(-1);
+			if (!last) return;
+			cursor = { createdAt: last.createdAt, id: last.id };
+			const records = await hydrateUsers(serialize(users), reader);
+			reader.clear();
+			yield records.map(toExportRow);
+			if (users.length < batchSize) return;
+		}
+	}
+
 	async function exportUsers(input: {
 		actorAuthId: AuthId;
 	}): Promise<AdminUserExportRow[]> {
-		const records = await listUsers({ actorAuthId: input.actorAuthId });
-		return records.map(({ user, userData, hacker, rsvp, role, ban }) => ({
-			id: user.id,
-			email: user.email,
-			name: user.name,
-			hackTag: user.hackTag ?? "",
-			role: role?.name ?? "",
-			isApproved: user.isApproved,
-			isBanned: Boolean(ban),
-			rsvpStatus: rsvp?.status ?? "",
-			rsvpWaitlistPosition: rsvp?.waitlistPosition ?? "",
-			banReason: ban?.reason ?? "",
-			checkedInAt: toIsoString(user.checkedInAt),
-			createdAt: user.createdAt.toISOString(),
-			age: userData?.age ?? "",
-			gender: userData?.gender ?? "",
-			race: userData?.race ?? "",
-			ethnicity: userData?.ethnicity ?? "",
-			shirtSize: userData?.shirtSize ?? "",
-			dietaryRestrictions: userData?.dietaryRestrictions.join("; ") ?? "",
-			accommodationNote: userData?.accommodationNote ?? "",
-			phoneNumber: userData?.phoneNumber ?? "",
-			countryOfResidence: userData?.countryOfResidence ?? "",
-			hasAcceptedMLHCodeOfConduct:
-				userData?.hasAcceptedMLHCodeOfConduct ?? "",
-			hasSharedDataWithMLH: userData?.hasSharedDataWithMLH ?? "",
-			isEmailable: userData?.isEmailable ?? "",
-			university: hacker?.university ?? "",
-			major: hacker?.major ?? "",
-			schoolId: hacker?.schoolId ?? "",
-			levelOfStudy: hacker?.levelOfStudy ?? "",
-			hackathonsAttended: hacker?.hackathonsAttended ?? "",
-			softwareExperience: hacker?.softwareExperience ?? "",
-			heardFrom: hacker?.heardFrom ?? "",
-			githubUrl: hacker?.githubUrl ?? "",
-			linkedInUrl: hacker?.linkedInUrl ?? "",
-			personalWebsiteUrl: hacker?.personalWebsiteUrl ?? "",
-			resumeUrl: hacker?.resumeUrl ?? "",
-			group: hacker?.group ?? "",
-			registeredAt: toIsoString(hacker?.registeredAt),
-		}));
+		const rows: AdminUserExportRow[] = [];
+		for await (const batch of exportUserBatches(input)) rows.push(...batch);
+		return rows;
 	}
 
 	return {
@@ -367,5 +366,56 @@ export function createAdminApi(context: AdminApiContext) {
 		listUsers,
 		listUsersPage,
 		exportUsers,
+		exportUserBatches,
+	};
+}
+
+function toExportRow({
+	user,
+	userData,
+	hacker,
+	rsvp,
+	role,
+	ban,
+}: AdminUserRecord): AdminUserExportRow {
+	return {
+		id: user.id,
+		email: user.email,
+		name: user.name,
+		hackTag: user.hackTag ?? "",
+		role: role?.name ?? "",
+		isApproved: user.isApproved,
+		isBanned: Boolean(ban),
+		rsvpStatus: rsvp?.status ?? "",
+		rsvpWaitlistPosition: rsvp?.waitlistPosition ?? "",
+		banReason: ban?.reason ?? "",
+		checkedInAt: toIsoString(user.checkedInAt),
+		createdAt: user.createdAt.toISOString(),
+		age: userData?.age ?? "",
+		gender: userData?.gender ?? "",
+		race: userData?.race ?? "",
+		ethnicity: userData?.ethnicity ?? "",
+		shirtSize: userData?.shirtSize ?? "",
+		dietaryRestrictions: userData?.dietaryRestrictions.join("; ") ?? "",
+		accommodationNote: userData?.accommodationNote ?? "",
+		phoneNumber: userData?.phoneNumber ?? "",
+		countryOfResidence: userData?.countryOfResidence ?? "",
+		hasAcceptedMLHCodeOfConduct:
+			userData?.hasAcceptedMLHCodeOfConduct ?? "",
+		hasSharedDataWithMLH: userData?.hasSharedDataWithMLH ?? "",
+		isEmailable: userData?.isEmailable ?? "",
+		university: hacker?.university ?? "",
+		major: hacker?.major ?? "",
+		schoolId: hacker?.schoolId ?? "",
+		levelOfStudy: hacker?.levelOfStudy ?? "",
+		hackathonsAttended: hacker?.hackathonsAttended ?? "",
+		softwareExperience: hacker?.softwareExperience ?? "",
+		heardFrom: hacker?.heardFrom ?? "",
+		githubUrl: hacker?.githubUrl ?? "",
+		linkedInUrl: hacker?.linkedInUrl ?? "",
+		personalWebsiteUrl: hacker?.personalWebsiteUrl ?? "",
+		resumeUrl: hacker?.resumeUrl ?? "",
+		group: hacker?.group ?? "",
+		registeredAt: toIsoString(hacker?.registeredAt),
 	};
 }

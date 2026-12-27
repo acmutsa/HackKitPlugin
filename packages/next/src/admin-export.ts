@@ -23,20 +23,43 @@ export async function exportUsersCsv({
 	const forbidden = () =>
 		Response.json({ error: "Forbidden" }, { status: 403 });
 	if (await hackkit.users.getUserBan(authId)) return forbidden();
-	let rows: AdminUserExportRow[];
+	const batches = hackkit.admin.exportUserBatches({ actorAuthId: authId });
+	let first: AdminUserExportRow[] | undefined;
 	try {
-		rows = await hackkit.admin.exportUsers({ actorAuthId: authId });
+		// Check authorization and load the first batch before sending any headers.
+		const batch = await batches.next();
+		if (!batch.done) first = batch.value;
 	} catch (error) {
 		if (error instanceof HackKitError && error.code === "FORBIDDEN")
 			return forbidden();
 		throw error;
 	}
-	const columns = Object.keys(rows[0] ?? {}) as (keyof AdminUserExportRow)[];
-	const lines = [columns.join(",")];
-	for (const row of rows)
-		lines.push(columns.map((column) => csvCell(row[column])).join(","));
+	const columns = Object.keys(
+		first?.[0] ?? {},
+	) as (keyof AdminUserExportRow)[];
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			const rows = first ?? (await batches.next()).value;
+			if (!rows) {
+				controller.close();
+				return;
+			}
+			const lines = [first ? columns.join(",") : ""];
+			first = undefined;
+			for (const row of rows) {
+				lines.push(
+					columns.map((column) => csvCell(row[column])).join(","),
+				);
+			}
+			controller.enqueue(encoder.encode(lines.join("\r\n")));
+		},
+		async cancel() {
+			await batches.return(undefined);
+		},
+	});
 	const timestamp = new Date().toISOString().replaceAll(":", "-");
-	return new Response(lines.join("\r\n"), {
+	return new Response(stream, {
 		headers: {
 			"Content-Type": "text/csv; charset=utf-8",
 			"Content-Disposition": `attachment; filename="hackkit-users-${timestamp}.csv"`,

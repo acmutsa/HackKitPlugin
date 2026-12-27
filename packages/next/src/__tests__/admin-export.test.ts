@@ -24,10 +24,26 @@ it("exports spreadsheet-safe CSV only to active organizers", async () => {
 		id: authId,
 	});
 	user.roleId = "staff";
+	// Cross a batch boundary with tied timestamps, then include an older account.
+	const ids = Array.from(
+		{ length: 501 },
+		(_, i) => "member-" + String(i).padStart(3, "0"),
+	);
+	for (const id of ids) {
+		hackkit.em.create(hackkit.models.user, {
+			id,
+			email: id + "@example.com",
+			name: id,
+			createdAt: new Date("2026-06-01T12:00:00Z"),
+		});
+	}
 	await hackkit.em.flush();
 	const csv = await download();
 	expect(csv.headers.get("cache-control")).toContain("no-store");
-	expect(await csv.text()).toContain(`"'=SUM(1,2) ""Pat"""`);
+	const [header, ...rows] = (await csv.text()).split("\r\n");
+	expect(header).toMatch(/^id,email,name,/);
+	expect(rows.map((row) => row.split(",")[0])).toEqual([...ids, authId]);
+	expect(rows.at(-1)).toContain(`"'=SUM(1,2) ""Pat"""`);
 	hackkit.em.create(hackkit.models.userBan, {
 		authId,
 		bannedByAuthId: authId,
